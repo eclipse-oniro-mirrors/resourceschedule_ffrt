@@ -166,7 +166,7 @@ void TaskTimeoutReport(std::stringstream& ss, const std::string& processName, in
         "QOS", static_cast<uint32_t>(qos), "UID", uid);
 }
 
-void QueueTaskTimeoutReport(std::stringstream& ss, const std::string& processName,
+void QueueTaskTimeoutReport(std::string& ss, const std::string& processName,
     int tid, const std::string& qname, int qos)
 {
     static bool isReported = false;
@@ -174,7 +174,6 @@ void QueueTaskTimeoutReport(std::stringstream& ss, const std::string& processNam
         return;
     }
     isReported = true;
-    std::string msg = ss.str();
     std::string eventName = "CONGESTION";
     std::string senarioName = "Serial_Queue_Timeout";
     time_t cur_time = time(nullptr);
@@ -184,7 +183,7 @@ void QueueTaskTimeoutReport(std::stringstream& ss, const std::string& processNam
  	OHOS::HiviewDFX::GetBacktraceStringByTid(stackInfo, tid, 0, false);
 #endif
     std::string queueName = qname.substr(0, qname.find_last_of('_'));
-    std::string sendMsg = std::string((ctime(&cur_time) == nullptr) ? "" : ctime(&cur_time)) + "\n" + msg + "\n";
+    std::string sendMsg = std::string((ctime(&cur_time) == nullptr) ? "" : ctime(&cur_time)) + "\n" + ss + "\n";
     HiSysEventWrite(OHOS::HiviewDFX::HiSysEvent::Domain::FFRT, eventName,
         OHOS::HiviewDFX::HiSysEvent::EventType::FAULT, "SCENARIO", senarioName,
         "PROCESS_NAME", processName, "MSG", sendMsg, "STACK", stackInfo, "TID", static_cast<uint32_t>(tid),

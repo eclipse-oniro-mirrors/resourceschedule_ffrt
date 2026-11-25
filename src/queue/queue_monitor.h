@@ -43,7 +43,7 @@ private:
     void SetAlarm(uint64_t steadyUs);
     void ScheduleAlarm();
     void CheckTimeout(uint64_t& nextTaskStart);
-    void ReportEventTimeout(uint64_t curGid, const std::stringstream& ss);
+    void ReportEventTimeout(uint64_t curGid, const std::string& msg);
     void UpdateTimeoutUs();
 
     WaitUntilEntry* we_ = nullptr;
