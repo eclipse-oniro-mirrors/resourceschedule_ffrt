@@ -15,6 +15,7 @@
 #include "queue/queue_monitor.h"
 #include "queue/queue_handler.h"
 #include "dfx/log/ffrt_log_api.h"
+#include "dfx/sysevent/sysevent.h"
 #include "util/slab.h"
 #include "sync/sync.h"
 #include "c/ffrt_dump.h"
@@ -116,45 +117,60 @@ void QueueMonitor::CheckTimeout(uint64_t& nextTaskStart)
     uint64_t now = TimeStampCntvct();
     uint64_t minStart = now - ((timeoutUs - ALLOW_ACC_ERROR_US));
     std::vector<std::pair<std::pair<std::vector<uint64_t>, uint64_t>, std::stringstream>> curTaskTimeInfoVec;
+    std::vector<std::pair<uint64_t, std::string>> pendingEvents;
+    std::vector<QueueTimeoutReportInfo> pendingReports;
 
     {
         std::shared_lock lock(infoMutex_);
         for (auto& queueInfo : queuesInfo_) {
             auto curTaskTimeStamp = queueInfo->EvaluateTaskTimeout(minStart, timeoutUs,
-            timeoutMSG_);
+            timeoutMSG_, pendingReports);
             curTaskTimeInfoVec.emplace_back(std::make_pair(curTaskTimeStamp, timeoutMSG_.str()));
+        }
+    }
+    
+    for (auto& curTaskTimeInfo : curTaskTimeInfoVec) {
+        // first为gid，second为下次触发超时的时间
+        for (size_t i = 0; i < curTaskTimeInfo.first.first.size(); i++) {
+            if (curTaskTimeInfo.first.second < UINT64_MAX && curTaskTimeInfo.first.first[i] != 0) {
+                pendingEvents.emplace_back(curTaskTimeInfo.first.first[i], curTaskTimeInfo.second.str());
+            }
+
+            if (curTaskTimeInfo.first.second < nextTaskStart) {
+                nextTaskStart = curTaskTimeInfo.first.second;
+            }
         }
     }
 
     {
         std::unique_lock lock(infoMutex_);
-        for (auto& curTaskTimeInfo : curTaskTimeInfoVec) {
-            // first为gid，second为下次触发超时的时间
-            for (size_t i = 0; i < curTaskTimeInfo.first.first.size(); i++) {
-                if (curTaskTimeInfo.first.second < UINT64_MAX && curTaskTimeInfo.first.first[i] != 0) {
-                    ReportEventTimeout(curTaskTimeInfo.first.first[i], curTaskTimeInfo.second);
-                    if (taskTimeoutInfo_.size() > MAX_RECORD_LIMIT) {
-                        taskTimeoutInfo_.erase(taskTimeoutInfo_.begin());
-                    }
-                    taskTimeoutInfo_.emplace_back(std::make_pair(now, curTaskTimeInfo.second.str()));
-                }
-
-                if (curTaskTimeInfo.first.second < nextTaskStart) {
-                    nextTaskStart = curTaskTimeInfo.first.second;
-                }
+        for (auto& event : pendingEvents) {
+            if (taskTimeoutInfo_.size() >= MAX_RECORD_LIMIT) {
+                taskTimeoutInfo_.erase(taskTimeoutInfo_.begin());
             }
+            taskTimeoutInfo_.emplace_back(std::make_pair(now, event.second));
         }
+    }
+
+    // Locks released: submit/report outside to avoid blocking under infoMutex_
+    // when the delayed worker hits its waterline.
+#ifdef FFRT_SEND_EVENT
+    for (auto& info : pendingReports) {
+        QueueTaskTimeoutReport(info.msg, info.processName, info.tid, info.qname, info.qos);
+    }
+#endif
+    for (auto& event : pendingEvents) {
+        ReportEventTimeout(event.first, event.second);
     }
 }
 
-void QueueMonitor::ReportEventTimeout(uint64_t curGid, const std::stringstream& ss)
+void QueueMonitor::ReportEventTimeout(uint64_t curGid, const std::string& msg)
 {
-    std::string ssStr = ss.str();
     if (ffrt_task_timeout_get_cb()) {
-        FFRTFacade::GetDelayedWorker().SubmitAsyncTask([curGid, ssStr] {
+        FFRTFacade::GetDelayedWorker().SubmitAsyncTask([curGid, msg] {
             ffrt_task_timeout_cb func = ffrt_task_timeout_get_cb();
             if (func) {
-                func(curGid, ssStr.c_str(), ssStr.size());
+                func(curGid, msg.c_str(), msg.size());
             }
             }, {}, {}, task_attr().qos(qos_background).name("TaskTimeoutCb"));
     }

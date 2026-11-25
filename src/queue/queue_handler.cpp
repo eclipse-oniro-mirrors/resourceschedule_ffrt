@@ -526,7 +526,7 @@ std::string QueueHandler::GetDfxInfo(int index) const
 }
 
 std::pair<std::vector<uint64_t>, uint64_t> QueueHandler::EvaluateTaskTimeout(uint64_t timeoutThreshold,
-    uint64_t timeoutUs, std::stringstream& ss)
+    uint64_t timeoutUs, std::stringstream& ss, std::vector<QueueTimeoutReportInfo>& pendingReports)
 {
     uint64_t whenmapTskCount = GetTaskCnt();
     std::lock_guard lock(mutex_);
@@ -582,7 +582,7 @@ std::pair<std::vector<uint64_t>, uint64_t> QueueHandler::EvaluateTaskTimeout(uin
         minTime = std::min(minTime, timeoutTaskInfo.updateTime);
 
         if (ControlTimeoutFreq(timeoutTaskInfo.timeoutCnt)) {
-            ReportTaskTimeout(timeoutUs, ss, i);
+            ReportTaskTimeout(timeoutUs, ss, i, pendingReports);
         }
     }
 
@@ -595,7 +595,8 @@ bool QueueHandler::ControlTimeoutFreq(uint64_t timeoutCnt)
     return (timeoutCnt < 10) || (timeoutCnt < 100 && timeoutCnt % 10 == 0) || (timeoutCnt % 100 == 0);
 }
 
-void QueueHandler::ReportTaskTimeout(uint64_t timeoutUs, std::stringstream& ss, int index)
+void QueueHandler::ReportTaskTimeout(uint64_t timeoutUs, std::stringstream& ss, int index,
+    std::vector<QueueTimeoutReportInfo>& pendingReports)
 {
     ss.str("");
     ss << GetDfxInfo(index) << ", timeout for[" << timeoutUs / MIN_TIMEOUT_THRESHOLD_US <<
@@ -603,23 +604,25 @@ void QueueHandler::ReportTaskTimeout(uint64_t timeoutUs, std::stringstream& ss, 
     FFRT_LOGW("%s", ss.str().c_str());
 #ifdef FFRT_SEND_EVENT
     if (timeoutTaskVec_[index].timeoutCnt == 1) {
-        int qos = curTaskVec_[index]->GetQos();
-        std::string qname = queue_->GetQueueName();
+        QueueTimeoutReportInfo info;
+        info.msg = ss.str();
+        info.processName = GetCurrentProcessName();
+        info.qname = queue_->GetQueueName();
+        info.qos = curTaskVec_[index]->GetQos();
 
         QueueTask* queueTask = curTaskVec_[index];
-        CPUWorkerGroup& workerGroup = FFRTFacade::GetExecuteUnit().GetWorkerGroup(qos);
-        int tid = 0;
+        CPUWorkerGroup& workerGroup = FFRTFacade::GetExecuteUnit().GetWorkerGroup(info.qos);
         {
             std::lock_guard<std::shared_mutex> lck(workerGroup.tgMutex);
             for (const auto& thread : workerGroup.threads) {
                 TaskBase* t = thread.first->curTask;
                 if (t == queueTask) {
-                    tid = thread.first->Id();
+                    info.tid = thread.first->Id();
                     break;
                 }
             }
         }
-        QueueTaskTimeoutReport(ss, GetCurrentProcessName(), tid, qname, qos);
+        pendingReports.push_back(std::move(info));
     }
 #endif
 }

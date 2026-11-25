@@ -41,6 +41,15 @@ struct TimeoutQueueTask {
     uint64_t updateTime{0};
 };
 
+// Plain data snapshot to avoid ABBA between infoMutex_ and dfx->backtrace->dlclose.
+struct QueueTimeoutReportInfo {
+    std::string msg;
+    std::string processName;
+    std::string qname;
+    int tid{0};
+    int qos{qos_default};
+};
+
 class QueueHandler {
 public:
     QueueHandler(const char* name, const ffrt_queue_attr_t* attr, const int type = ffrt_queue_serial);
@@ -57,7 +66,7 @@ public:
 
     std::string GetDfxInfo(int index) const;
     std::pair<std::vector<uint64_t>, uint64_t> EvaluateTaskTimeout(uint64_t timeoutThreshold, uint64_t timeoutUs,
-        std::stringstream& ss);
+        std::stringstream& ss, std::vector<QueueTimeoutReportInfo>& pendingReports);
 
     bool SetLoop(Loop* loop);
     bool ClearLoop();
@@ -161,7 +170,8 @@ private:
     void SendSchedTimer(TimePoint delay);
     void AddSchedDeadline(QueueTask* task);
     void RemoveSchedDeadline(QueueTask* task);
-    void ReportTaskTimeout(uint64_t timeoutUs, std::stringstream& ss, int index);
+    void ReportTaskTimeout(uint64_t timeoutUs, std::stringstream& ss, int index,
+        std::vector<QueueTimeoutReportInfo>& pendingReports);
     uint64_t CheckTimeSchedule(uint64_t time, uint64_t timeoutUs);
 
     void SetCurTask(QueueTask* task);
