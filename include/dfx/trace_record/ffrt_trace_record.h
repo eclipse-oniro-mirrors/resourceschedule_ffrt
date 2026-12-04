@@ -63,7 +63,7 @@ public:
         return ffrt_be_used_;
     }
 
-    static int StatEnable(char *buf, uint32_t len)
+    static int StatEnable(char* buf, uint32_t len)
     {
         if (len < TASK_STAT_LENGTH) {
             FFRT_LOGE("Buffer size is not enough, len = %u", len);
@@ -86,7 +86,7 @@ public:
         return 0;
     }
 
-    static int StatsDisable(char *buf)
+    static int StatsDisable(char* buf)
     {
         FFRT_LOGW("StatsDisable");
         std::lock_guard<std::mutex> lg(bufferMutex_);
@@ -123,20 +123,18 @@ public:
 #endif
     }
 
-    static inline void TaskSubmit(uint64_t* createTime, int32_t* fromTid)
+    static inline void TaskSubmit(uint64_t* createTime)
     {
         *createTime = TimeStamp();
-        *fromTid = ExecuteCtx::Cur()->tid;
     }
 
     template<ffrt_executor_task_type_t taskType>
-    static inline void TaskSubmit(int qos, uint64_t* createTime, int32_t* fromTid)
+    static inline void TaskSubmit(int qos, uint64_t* createTime)
     {
 #if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_2)
         g_recordTaskCounter_[taskType][qos].submitCounter.fetch_add(1, std::memory_order_relaxed);
 #endif
         *createTime = TimeStamp();
-        *fromTid = ExecuteCtx::Cur()->tid;
     }
 
     static inline void TaskExecute(uint64_t* executeTime)
@@ -166,7 +164,7 @@ public:
         if (stat_enable_) {
             uint64_t endTime = TimeStamp();
             ffrt_stat stat;
-            errno_t ret;
+            errno_t ret = EOK;
             if (taskType == ffrt_normal_task) {
                 auto baseTask = reinterpret_cast<CPUEUTask*>(task);
                 auto f = reinterpret_cast<ffrt_function_header_t*>(baseTask->func_storage);
@@ -234,12 +232,6 @@ public:
 #endif
     }
 
-    static inline void TaskCoSwitchOut(TaskBase* task)
-    {
-#if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_2)
-        g_recordTaskCounter_[task->type][task->GetQos()].coSwitchCounter.fetch_add(1, std::memory_order_relaxed);
-#endif
-    }
     static inline void TaskCoSwitchAdd(int qos)
     {
         g_recordTaskCounter_[ffrt_normal_task][qos].CoCounterInSwitch.fetch_add(1, std::memory_order_relaxed);
@@ -252,20 +244,8 @@ public:
         }
     }
 
-    static inline void WorkRecord(int qos, int workerNum)
-    {
-#if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_3)
-        if (g_recordMaxWorkerNumber_[qos] < workerNum) {
-            g_recordMaxWorkerNumber_[qos] = workerNum;
-        }
-#endif
-    }
-
 #if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_2)
     static int StatisticInfoDump(char* buf, uint32_t len);
-    static void DumpNormalTaskStatisticInfo(std::ostringstream& oss);
-    static void DumpQueueTaskStatisticInfo(std::ostringstream& oss);
-    static void DumpUVTaskStatisticInfo(std::ostringstream& oss);
 
     static unsigned int GetSubmitCount();
     static unsigned int GetEnqueueCount();

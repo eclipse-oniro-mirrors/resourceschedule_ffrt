@@ -34,9 +34,8 @@ public:
         FFRTTraceRecord::TaskSubmit<ffrt_io_task>(taskQos);
 
         SetStatus<TaskStatus::READY>();
-        bool isRisingEdge = FFRTFacade::GetScheduler().PushTask(this, false);
+        bool isRisingEdge = FFRTFacade::GetScheduler().PushTask<ffrt_io_task>(this, false);
 
-        FFRTTraceRecord::TaskEnqueue<ffrt_io_task>(taskQos);
         FFRTFacade::GetExecuteUnit().NotifyTask<TaskNotifyType::TASK_ADDED_RTQ>(taskQos, false, isRisingEdge);
     }
 

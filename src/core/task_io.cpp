@@ -30,7 +30,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-void OnSubmitIO(const ffrt::ffrt_io_callable_t &work, const ffrt::task_attr_private *attr)
+void OnSubmitIO(const ffrt::ffrt_io_callable_t& work, const ffrt::task_attr_private *attr)
 {
     FFRT_TRACE_SCOPE(1, OnSubmitIO);
     ffrt::IOTask* ioTask = ffrt::TaskFactory<ffrt::IOTask>::Alloc();

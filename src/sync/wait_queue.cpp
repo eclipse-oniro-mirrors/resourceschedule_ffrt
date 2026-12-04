@@ -20,7 +20,7 @@
 #include "dfx/trace/ffrt_trace.h"
 #include "sync/mutex_private.h"
 #include "tm/cpu_task.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 
 namespace ffrt {
 TaskWithNode::TaskWithNode()
@@ -95,13 +95,13 @@ void WaitQueue::SuspendAndWait(mutexPrivate* lk)
     FFRT_PERF_TRACE_SCOPED_BY_GROUP(SYNC, CV_Wait, DEFAULT_CONFIG);
     ExecuteCtx* ctx = ExecuteCtx::Cur();
     TaskBase* task = ctx->task;
-    if (task == nullptr || task->Block() == BlockType::BLOCK_THREAD) {
+    if FFRT_UNLIKELY(task == nullptr || task->Block() == BlockType::BLOCK_THREAD) {
         ThreadWait(&ctx->wn, lk, task);
         return;
     }
     CoTask* coTask = static_cast<CoTask*>(task);
     coTask->wue = new WaitUntilEntry(task);
-    FFRT_BLOCK_TRACER(coTask->gid, cnd);
+    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_CV_WAIT>(task->gid);
     CoWait([&](CoTask* task) -> bool {
         std::lock_guard lg(wqlock);
         push_back(task->wue);
@@ -157,7 +157,7 @@ int WaitQueue::SuspendAndWaitUntil(mutexPrivate* lk, const TimePoint& tp) noexce
         FFRT_LOGD("task(%lu) time is up", task->gid);
         CoWake(static_cast<CoTask*>(task), CoWakeType::TIMEOUT_WAKE);
     });
-    FFRT_BLOCK_TRACER(task->gid, cnt);
+    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_CV_TIMED_WAIT>(task->gid);
     CoWait([&](CoTask* task) -> bool {
         WaitUntilEntry* we = task->wue;
         std::lock_guard lg(wqlock);

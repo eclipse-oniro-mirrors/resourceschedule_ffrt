@@ -29,90 +29,10 @@ namespace {
 constexpr long long lONG_TASK_TIME_LIMIT = 1; // 1s
 constexpr long long lONG_TASK_REPORT_FRE = 30 * 60; // 30min == 30 * 60s
 constexpr uint64_t FISRT_CALL_TIME_LIMIT = 5 * 60; // 5min == 5 * 60s
-constexpr const char* BEGETUTIL_LIB_PATH = "libbegetutil.z.so";
 }
 
 namespace ffrt {
 std::mutex mtx;
-class LibbegetutilAdapter {
-public:
-    LibbegetutilAdapter()
-    {
-        if (!Load()) {
-            FFRT_LOGD("Failed to load the library in constructor.");
-        }
-    }
-
-    ~LibbegetutilAdapter()
-    {
-        if (!UnLoad()) {
-            FFRT_LOGD("Failed to unload the library in destructor.");
-        }
-    }
-
-    static LibbegetutilAdapter* Instance()
-    {
-        static LibbegetutilAdapter instance;
-        return &instance;
-    }
-
-    using GetParameterType = int (*)(const char *, const char *, char *, uint32_t);
-    GetParameterType GetParameter = nullptr;
-
-private:
-    bool Load()
-    {
-        if (handle != nullptr) {
-            FFRT_LOGD("handle exits");
-            return true;
-        }
-
-        handle = dlopen(BEGETUTIL_LIB_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
-        if (handle == nullptr) {
-            FFRT_LOGE("load so[%s] fail: %s", BEGETUTIL_LIB_PATH, dlerror());
-            return false;
-        }
-
-        GetParameter = reinterpret_cast<GetParameterType>(dlsym(handle, "GetParameter"));
-        if (GetParameter == nullptr) {
-            FFRT_LOGE("load func from %s failed", BEGETUTIL_LIB_PATH);
-            return false;
-        }
-        return true;
-    }
-
-    bool UnLoad()
-    {
-        if (handle != nullptr) {
-            if (dlclose(handle) != 0) {
-                FFRT_LOGE("Failed to close the handle.");
-                return false;
-            }
-            handle = nullptr;
-            return true;
-        }
-        return true;
-    }
-
-    void* handle = nullptr;
-};
-
-bool IsBeta()
-{
-    LibbegetutilAdapter* adapter = LibbegetutilAdapter::Instance();
-    constexpr int retValueLen = 32;
-    char retValueVersion[retValueLen] = {0};
-    char retValueStage[retValueLen] = {0};
-    if (adapter->GetParameter != nullptr) {
-        int retVersion = adapter->GetParameter("const.logsystem.versiontype", "false", retValueVersion, retValueLen);
-        int retStage = adapter->GetParameter("const.product.dfx.fans.stage", "false", retValueStage, retValueLen);
-        bool resultVersion = retVersion > 0 ? strcmp(retValueVersion, "commercial") != 0 : true;
-        bool resultStage = retStage > 0 ? strcmp(retValueStage, "1") == 0 : false;
-        // (const.logsystem.versiontype为commercial)&&(const.product.dfx.fans.stage不为1)才返回false
-        return resultVersion || resultStage;
-    }
-    return true;
-}
 
 void TaskBlockInfoReport(const long long passed, const std::string& task_label, int qos, uint64_t freq)
 {

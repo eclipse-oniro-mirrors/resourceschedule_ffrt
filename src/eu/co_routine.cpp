@@ -24,7 +24,7 @@
 #include <sys/prctl.h>
 #include "eu/co2_context.h"
 #include "util/cpu_boost_wrapper.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 #include "dm/dependence_manager.h"
 #include "core/entity.h"
 #include "tm/queue_task.h"
@@ -33,14 +33,12 @@
 #include "util/slab.h"
 #include "sched/sched_deadline.h"
 #include "dfx/bbox/bbox.h"
-#include "dfx/trace_record/ffrt_trace_record.h"
 #include "eu/co_routine_factory.h"
 #include "util/ffrt_facade.h"
 #ifdef FFRT_TASK_LOCAL_ENABLE
 #include "pthread_ffrt.h"
 #endif
 #ifdef FFRT_ASYNC_STACKTRACE
-#include "dfx/async_stack/ffrt_async_stack.h"
 #ifdef FFRT_TASK_LOCAL_ENABLE
 #include "pthread_ffrt.h"
 #endif
@@ -119,7 +117,7 @@ bool IsTaskLocalEnable(ffrt::CoTask* task)
 
     TaskLocalAttr* attr = static_cast<CPUEUTask*>(task)->tlsAttr;
 
-    if (attr == nullptr || !attr->taskLocal) {
+    if FFRT_LIKELY(attr == nullptr || !attr->taskLocal) {
         return false;
     }
 
@@ -368,7 +366,7 @@ static inline void BindNewCoRoutione(ffrt::CoTask* task, CoRoutineEnv* coEnv)
 static inline int CoAlloc(ffrt::CoTask* task, CoRoutineEnv* coEnv)
 {
     if (task->coRoutine) { // use allocated coroutine stack
-        if (coEnv->runningCo) { // free cached stack if it exist
+        if FFRT_UNLIKELY(coEnv->runningCo) { // free cached stack if it exist
             CoMemFree(coEnv->runningCo);
         }
         coEnv->runningCo = task->coRoutine;
@@ -406,7 +404,7 @@ static inline int CoCreate(ffrt::CoTask* task, CoRoutineEnv* coEnv)
 
 static inline void CoSwitchInTransaction(ffrt::CoTask* task)
 {
-    if (task->cpuBoostCtxId >= 0) {
+    if FFRT_UNLIKELY(task->cpuBoostCtxId >= 0) {
         CpuBoostRestore(task->cpuBoostCtxId);
     }
 }
@@ -453,24 +451,14 @@ int CoStart(ffrt::CoTask* task, CoRoutineEnv* coRoutineEnv)
     auto taskQos = task->GetQos();
     auto taskType = task->type;
 
-    bool isBetaVersion = GetBetaVersionFlag();
-    FFRTTraceRecord::TaskRun(taskQos, task);
     for (;;) {
 #ifdef PER_TASK_LOAD_TRACKING
         ffrt::TaskLoadTracking::Begin(task);
 #endif
-#ifdef FFRT_ASYNC_STACKTRACE
-        FFRTSetStackId(task->stackId);
-#endif
-        FFRT_TASK_BEGIN(task->label, task->gid);
+        DfxWatchPoint::OnCoTaskSwitchIn(task);
         CoSwitchInTransaction(task);
 #ifdef FFRT_TASK_LOCAL_ENABLE
         SwitchTsdToTask(co->task);
-#endif
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-        if (task->traceId_.valid == HITRACE_ID_VALID) {
-            FFRTFacade::GetTraceChainAdapter().HiTraceChainRestoreId(&task->traceId_);
-        }
 #endif
 #ifdef FFRT_ASAN_MODE
         /* thread to co start */
@@ -484,15 +472,11 @@ int CoStart(ffrt::CoTask* task, CoRoutineEnv* coRoutineEnv)
         /* co to thread finish */
         __sanitizer_finish_switch_fiber(co->asanFakeStack, (const void**)&co->asanFiberAddr, &co->asanFiberSize);
 #endif
-        FFRT_TASK_END();
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
+        // Pre-DFX baseline: once the coroutine has exited (status reset in CoStartEntry), the task
+        // may already have been recycled, so its per-task trace state must not be written any more.
         if (co->status.load() != static_cast<int>(CoStatus::CO_UNINITIALIZED)) {
-            task->traceId_ = FFRTFacade::GetTraceChainAdapter().HiTraceChainGetId();
-            if (task->traceId_.valid == HITRACE_ID_VALID) {
-                FFRTFacade::GetTraceChainAdapter().HiTraceChainClearId();
-            }
+            DfxWatchPoint::OnCoTaskSwitchOut(task);
         }
-#endif
 #ifdef PER_TASK_LOAD_TRACKING
         ffrt::TaskLoadTracking::End(task); // Todo: deal with CoWait()
 #endif
@@ -512,17 +496,14 @@ int CoStart(ffrt::CoTask* task, CoRoutineEnv* coRoutineEnv)
             return 0;
         }
         coRoutineEnv->pending = nullptr;
-        FFRTTraceRecord::TaskCoSwitchOut(task);
         // Fast path: skip state transition
-        if ((*pending)(task)) {
+        if FFRT_LIKELY((*pending)(task)) {
             // The ownership of the task belongs to other host(cv/mutex/epoll etc)
             // And the task cannot be accessed any more.
-            if (isBetaVersion && taskType == ffrt_normal_task) {
-                FFRTTraceRecord::TaskCoSwitchAdd(taskQos);
-            }
+            DfxWatchPoint::OnCoTaskBlock(taskQos, taskType);
             return 0;
         }
-        FFRT_WAKE_TRACER(task->gid); // fast path wk
+        DfxWatchPoint::OnCoTaskFastPathWake(task);
         coRoutineEnv->runningCo = co;
     }
 }
@@ -549,7 +530,7 @@ void CoWait(const std::function<bool(ffrt::CoTask*)>& pred)
     co->status.store(static_cast<int>(CoStatus::CO_NOT_FINISH));
     coEnv->runningCo = nullptr;
     CoSwitchOutTransaction(co->task);
-    FFRT_BLOCK_MARKER(co->task->gid);
+    DfxWatchPoint::BeforeCoTaskBlock(co->task);
 #ifdef FFRT_TASK_LOCAL_ENABLE
     SwitchTsdToThread(co->task);
 #endif
@@ -576,12 +557,9 @@ void CoWake(ffrt::CoTask* task, CoWakeType type)
         TaskNullptrLogPrint();
         return;
     }
-    if (ffrt::GetBetaVersionFlag()) {
-        FFRTTraceRecord::TaskCoSwitchDel(task);
-    }
+    DfxWatchPoint::BeforeCoTaskWake(task);
     // Fast path: state transition without lock
     task->coWakeType = type;
-    FFRT_WAKE_TRACER(task->gid);
     switch (task->type) {
         case ffrt_normal_task: {
             task->Ready();

@@ -20,6 +20,7 @@
 #include "sched/execute_ctx.h"
 #include "tm/scpu_task.h"
 #include "dfx/log/ffrt_log_api.h"
+#include "dfx/dfx_watchpoint.h"
 #include "util/ffrt_facade.h"
 #include "util/time_format.h"
 #include "util/name_manager.h"
@@ -46,7 +47,7 @@ FFRT_NOINLINE void EpollCtrlAddErrorLogPrint(int epFd, int fd)
 }
 }
 
-int IOPoller::PollerRegisterTimer(int qos, uint64_t timeout, void *data)
+int IOPoller::PollerRegisterTimer(int qos, uint64_t timeout, void* data)
 {
     return FFRTFacade::GetTimerManager().RegisterTimer(qos, timeout, data, TimeoutProc);
 }
@@ -120,7 +121,7 @@ int IOPoller::PollOnce(int timeout) noexcept
 
     std::unordered_map<CoTask*, EventVec> syncTaskEvents;
     for (unsigned int i = 0; i < static_cast<unsigned int>(nfds); ++i) {
-        struct PollerData *data = reinterpret_cast<struct PollerData *>(waitedEvents[i].data.ptr);
+        struct PollerData* data = reinterpret_cast<struct PollerData *>(waitedEvents[i].data.ptr);
         if (data->mode == PollerType::WAKEUP) {
             // self wakeup
             uint64_t one = 1;
@@ -143,11 +144,7 @@ int IOPoller::PollOnce(int timeout) noexcept
             // async io callback
             timeOutReport_.cbStartTime.store(TimeStamp(), std::memory_order_relaxed);
             timeOutReport_.reportCount.store(0, std::memory_order_relaxed);
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-            if (data->traceId.valid == HITRACE_ID_VALID) {
-                TraceChainAdapter::Instance().HiTraceChainRestoreId(&data->traceId);
-            }
-#endif
+            DfxWatchPoint::BeforeAsyncCbExecute(&data->traceId);
 #ifdef FFRT_ASYNC_STACKTRACE
             FFRTSetStackId(data->stackId);
 #endif
@@ -155,11 +152,7 @@ int IOPoller::PollOnce(int timeout) noexcept
             data->cb(data->data, waitedEvents[i].events);
             FFRT_TRACE_END();
             timeOutReport_.cbStartTime.store(0, std::memory_order_relaxed);
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-            if (data->traceId.valid == HITRACE_ID_VALID) {
-                TraceChainAdapter::Instance().HiTraceChainClearId();
-            }
-#endif
+            DfxWatchPoint::AfterAsyncCbExecute(&data->traceId);
             continue;
         }
 
@@ -200,7 +193,8 @@ void IOPoller::WakeTimeoutTask(CoTask* task) noexcept
 // mode SYNC_IO
 void IOPoller::WaitFdEvent(int fd) noexcept
 {
-    CoTask* task = IsCoTask(ExecuteCtx::Cur()->task) ? static_cast<CoTask*>(ExecuteCtx::Cur()->task) : nullptr;
+    TaskBase* curTask = ExecuteCtx::Cur()->task;
+    CoTask* task = IsCoTask(curTask) ? static_cast<CoTask*>(curTask) : nullptr;
     if (!task) {
         FFRT_LOGI("nonworker shall not call this fun.");
         return;
@@ -222,8 +216,8 @@ void IOPoller::WaitFdEvent(int fd) noexcept
         syncFdCnt_++;
     }
 
-    FFRT_BLOCK_TRACER(task->gid, fd);
-    if (task->Block() == BlockType::BLOCK_THREAD) {
+    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_WAIT_FD>(task->gid);
+    if FFRT_UNLIKELY(task->Block() == BlockType::BLOCK_THREAD) {
         std::unique_lock<std::mutex> lck(task->mutex_);
         if (epoll_ctl(epFd_, EPOLL_CTL_ADD, fd, &ev) == 0) {
             task->waitCond_.wait(lck);

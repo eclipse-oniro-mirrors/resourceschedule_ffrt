@@ -25,9 +25,7 @@
 #include "sync/sync.h"
 #include "sched/execute_ctx.h"
 #include "tm/task_base.h"
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-#include "dfx/trace/ffrt_trace_chain.h"
-#endif
+#include "dfx/dfx_watchpoint.h"
 
 namespace ffrt {
 /** un-repeat timer: not_executed -> executing -> executed -> erased **/
@@ -42,15 +40,11 @@ enum class TimerState {
 constexpr uint32_t TIMER_RETRY_INTERVAL = 32;
 
 struct TimerData {
-    TimerData(void *dataVal, ffrt_timer_cb cbVal, bool repeat, int qos, uint64_t timeout)
+    TimerData(void* dataVal, ffrt_timer_cb cbVal, bool repeat, int qos, uint64_t timeout)
         : data(dataVal), cb(cbVal), repeat(repeat), qos(qos), timeout(timeout)
     {
         if (cb != nullptr) {
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-            if (TraceChainAdapter::Instance().HiTraceChainGetId().valid == HITRACE_ID_VALID) {
-                traceId = TraceChainAdapter::Instance().HiTraceChainCreateSpan();
-            };
-#endif
+            DfxWatchPoint::OnAsyncCbConstruct(&traceId);
         }
     }
 
@@ -63,6 +57,11 @@ struct TimerData {
     int handle;
     TimerState state {TimerState::NOT_EXECUTED};
     HiTraceIdStruct traceId;
+    bool cancelled {false};
+    // cleanCb/cleanData: captured by async stop;
+    // cleanCb executes after the callback has been completed or canceled
+    ffrt_timer_cb cleanCb {nullptr};
+    void* cleanData {nullptr};
 };
 
 class TimerManager : private NonCopyable {
@@ -71,6 +70,7 @@ public:
 
     ffrt_timer_t RegisterTimer(int qos, uint64_t timeout, void* data, ffrt_timer_cb cb, bool repeat = false) noexcept;
     int UnregisterTimer(ffrt_timer_t handle) noexcept;
+    int UnregisterTimerAsync(ffrt_timer_t handle, ffrt_timer_cb cleanCb, void* data) noexcept;
     ffrt_timer_query_t GetTimerStatus(ffrt_timer_t handle) noexcept;
 
 private:
@@ -80,6 +80,7 @@ private:
 
     void InitWorkQueAndCb(int qos);
     void RegisterTimerImpl(std::shared_ptr<TimerData> data);
+    static void SubmitCleanCb(ffrt_timer_cb cleanCb, void* data);
 
     mutable spin_mutex timerMutex_;
     ffrt_timer_t timerHandle_ { -1 };

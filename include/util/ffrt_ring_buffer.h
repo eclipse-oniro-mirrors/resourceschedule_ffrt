@@ -24,7 +24,7 @@ namespace ffrt {
 
 class FFRTRingBuffer {
 public:
-    FFRTRingBuffer(char *buf, uint32_t len) : buf_(buf), bufferLen_(len), writtenSize_(0)
+    FFRTRingBuffer(char* buf, uint32_t len) : buf_(buf), bufferLen_(len), writtenSize_(0)
     {
         memset_s(buf_, bufferLen_, 0, bufferLen_);
     }
@@ -53,7 +53,7 @@ public:
     }
 
 private:
-    char *buf_;
+    char* buf_;
     uint32_t bufferLen_;
     uint32_t writtenSize_;
 };

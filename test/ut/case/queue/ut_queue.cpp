@@ -389,3 +389,48 @@ HWTEST_F(QueueTest, ffrt_queue_attr_set_max_concurrency, TestSize.Level0)
     EXPECT_EQ(concurrency, 1);
     ffrt_queue_attr_destroy(&queue_attr1);
 }
+
+/*
+ * 测试用例名称 : ffrt_eventhandler_adapter_queue_destroy_block
+ * 测试用例描述：主线程使用ffrt_queue_destroy销毁EventHandlerAdapterQueue时，
+ *               队列中有正在执行的长任务场景下异步销毁不阻塞主线程
+ * 操作步骤     : 1、创建EventHandlerAdapterQueue队列
+ *               2、通过队列提交一个10s长任务
+ *               3、等待长任务进入执行状态
+ *               4、再提交一个普通任务（排队等待）
+ *               5、在主线程调用ffrt_queue_destroy销毁队列，计时
+ * 预期结果    : 销毁耗时小于3s（异步销毁，主线程不阻塞）
+ *              修改前：ffrt_queue_destroy同步销毁，阻塞约10s，此断言失败
+ *              修改后：ffrt_queue_destroy委托异步销毁，快速返回，此断言通过
+ */
+HWTEST_F(QueueTest, ffrt_eventhandler_adapter_queue_destroy_block, TestSize.Level0)
+{
+    ffrt_queue_attr_t queue_attr;
+    (void)ffrt_queue_attr_init(&queue_attr);
+    ffrt_queue_t queue_handle = ffrt_queue_create(
+        static_cast<ffrt_queue_type_t>(ffrt_queue_eventhandler_adapter), "test_block_destroy", &queue_attr);
+    
+    std::function<void()> longFunc = []() { StallUs(10 * 1000 * 1000); };
+    ffrt_queue_submit(queue_handle, create_function_wrapper(longFunc, ffrt_function_kind_queue), nullptr);
+
+    usleep(100 * 1000);
+
+    std::function<void()> basicFunc = []() { int x = 0; };
+    ffrt_queue_submit(queue_handle, create_function_wrapper(basicFunc, ffrt_function_kind_queue), nullptr);
+
+    uint64_t start = 
+        static_cast<uint64_t>(std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now())
+                                  .time_since_epoch()
+                                  .count());
+    ffrt_queue_destroy(queue_handle);
+        uint64_t end = 
+        static_cast<uint64_t>(std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now())
+                                  .time_since_epoch()
+                                  .count());
+    printf("Queue destroy took %llu us\n", end - start);
+    ffrt_queue_attr_destroy(&queue_attr);
+
+    // 修改前：同步销毁阻塞约10s，此断言失败
+    // 修改后：异步销毁快速返回，此断言通过
+    EXPECT_TRUE(end - start < 3 * 1000 * 1000);
+}

@@ -19,8 +19,10 @@
 #include <map>
 #include <vector>
 #include <functional>
+#include <memory>
 #include <thread>
 #include "cpp/sleep.h"
+#include "cpp/queue.h"
 #include "core/task_attr_private.h"
 #include "sched/execute_ctx.h"
 namespace ffrt {
@@ -43,10 +45,17 @@ class DelayedWorker {
 #ifdef FFRT_WORKERS_DYNAMIC_SCALING
     int monitorfd_{-1};
 #endif
-    std::atomic<int> asyncTaskCnt_ {0};
+    std::unique_ptr<ffrt::queue> overcommitSerialQueue_;
+    std::unique_ptr<ffrt::queue> overcommitConcurrentQueue_;
+    bool overcommitQueuesInited_{false};
     int HandleWork(void);
     int HandleWorkImpl(std::multimap<TimePoint, DelayedWork>::iterator& cur, TimePoint& startTp);
     void ThreadInit();
+    void EnsureOvercommitQueues();
+    void DumpMap();
+    DelayedWorker();
+    ~DelayedWorker();
+    static DelayedWorker &GetInstance(); // use FFRTFacade::GetDelayedWorker to get DW Instance
 
 public:
     static void ThreadEnvCreate();
@@ -58,23 +67,10 @@ public:
     bool dispatch(const TimePoint& to, WaitEntry* we, const std::function<void(WaitEntry*)>& wakeup,
         bool skipTimeCheck = false);
     bool remove(const TimePoint& to, WaitEntry* we);
-    void SubmitAsyncTask(std::function<void()>&& func, std::vector<dependence> inDeps = {},
-        std::vector<dependence> outDeps = {}, const task_attr& attr = task_attr().qos(qos_background));
-    void SubmitAsyncTask(std::function<void()>&& func, std::vector<dependence> inDeps,
-        std::vector<dependence> outDeps, const task_attr_private* attrPriv);
+    void SubmitAsyncTaskOvercommit(std::function<void()>&& func, const char* name = nullptr, bool serial = false);
     void Terminate();
-
-private:
-    void SubmitAsyncTaskImpl(std::function<void()>&& func,
-        std::vector<dependence> inDeps, std::vector<dependence> outDeps,
-        const task_attr_private* attrPriv);
-    void RetryAsyncSubmit(std::function<void()>&& func, std::vector<dependence> inDeps,
-        std::vector<dependence> outDeps, const task_attr_private* attrPriv);
+    
     friend class FFRTFacade;
-    static DelayedWorker &GetInstance(); // use FFRTFacade::GetDelayedWorker to get DW Instance
-    DelayedWorker();
-    void DumpMap();
-    ~DelayedWorker();
 };
 } // namespace ffrt
 #endif

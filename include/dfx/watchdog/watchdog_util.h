@@ -22,6 +22,5 @@ namespace ffrt {
     void RemoveTaskFromWatchdog(uint64_t gid);
     bool SendTimeoutWatchdog(uint64_t gid, uint64_t timeout,
         uint64_t delay, ffrt_function_header_t* timeoutCb = nullptr);
-    void RunTimeOutCallback(uint64_t gid, uint64_t timeout, ffrt_function_header_t* timeoutCb = nullptr);
 }
 #endif /* WATCHDOG_UTIL_H */

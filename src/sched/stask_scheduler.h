@@ -16,7 +16,7 @@
 #ifndef FFRT_STASK_SCHEDULER_HPP
 #define FFRT_STASK_SCHEDULER_HPP
 #include "sched/task_scheduler.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 #include "tm/uv_task.h"
 #include "util/ffrt_facade.h"
 
@@ -28,7 +28,7 @@ public:
         que = std::make_unique<FIFOQueue>();
     }
 
-    void SetQos(QoS &q) override
+    void SetQos(QoS& q) override
     {
         qos = q;
         mtx = &g_schedMtx[qos];
@@ -55,14 +55,12 @@ public:
         constexpr int TASK_OVERRUN_ALARM_FREQ = 500;
         FFRT_PERF_TRACE_SCOPED_BY_GROUP(SCHED, STaskScheduler_PushTaskGlobal, DEFAULT_CONFIG);
         (void)rtb; // rtb is deprecated here
-        FFRT_COND_DO_ERR((task == nullptr), return false, "task is nullptr");
 
         int taskCount = 0;
         int level = task->GetQos();
         uint64_t gid = task->gid;
         std::string label = task->GetLabel();
 
-        FFRT_READY_MARKER(gid); // ffrt normal task ready to enqueue
         {
             std::lock_guard lg(*mtx);
             // enqueue task and read size under lock-protection

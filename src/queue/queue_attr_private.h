@@ -40,6 +40,7 @@ public:
     int maxConcurrency_ = 1;
     ffrt_function_header_t* timeoutCb_ = nullptr;
     bool threadMode_ = false;
+    bool overcommit_ = false;
 };
 }
 #endif

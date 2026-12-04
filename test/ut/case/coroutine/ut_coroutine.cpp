@@ -83,12 +83,12 @@ ffrt_coroutine_ret_t stackless_coroutine(void* co)
     return ffrt_coroutine_pending;
 }
 
-ffrt_coroutine_ret_t exec_stackless_coroutine(void *co)
+ffrt_coroutine_ret_t exec_stackless_coroutine(void* co)
 {
     return stackless_coroutine(co);
 }
 
-void destroy_stackless_coroutine(void *co)
+void destroy_stackless_coroutine(void* co)
 {
 }
 

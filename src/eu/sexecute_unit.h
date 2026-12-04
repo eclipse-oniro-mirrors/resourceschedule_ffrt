@@ -68,7 +68,7 @@ private:
         handleTaskNotify(this, qos, TaskNotifyType::TASK_ESCAPED);
     }
 
-    void PokeAddRtq(const QoS &qos, bool isRisingEdge) override
+    void PokeAddRtq(const QoS& qos, bool isRisingEdge) override
     {
         (void)isRisingEdge; // deprecated
         handleTaskNotify(this, qos, TaskNotifyType::TASK_ADDED);

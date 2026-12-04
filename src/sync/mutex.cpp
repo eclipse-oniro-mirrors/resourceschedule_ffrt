@@ -27,7 +27,7 @@
 #include "internal_inc/types.h"
 #include "sync/mutex_private.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 #include "tm/cpu_task.h"
 
 namespace ffrt {
@@ -193,7 +193,7 @@ void mutexPrivate::wait()
 {
     auto ctx = ExecuteCtx::Cur();
     auto task = ctx->task;
-    if (task == nullptr || task->Block() == BlockType::BLOCK_THREAD) {
+    if FFRT_UNLIKELY(task == nullptr || task->Block() == BlockType::BLOCK_THREAD) {
         wlock.lock();
         if (l.load(std::memory_order_relaxed) != sync_detail::WAIT) {
             wlock.unlock();
@@ -213,7 +213,7 @@ void mutexPrivate::wait()
         }
         return;
     } else {
-        FFRT_BLOCK_TRACER(task->gid, mtx);
+        DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_MUTEX>(task->gid);
         CoWait([this](CoTask* task) -> bool {
             wlock.lock();
             if (l.load(std::memory_order_relaxed) != sync_detail::WAIT) {

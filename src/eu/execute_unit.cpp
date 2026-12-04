@@ -57,6 +57,7 @@ const std::set<QoS> TASK_BACKLOG_CONFIG = {0, 2, 4, 5};
 ExecuteUnit::ExecuteUnit()
 {
     ffrt::CoRoutineInstance(FFRTFacade::GetCoStackAttr().size);
+    scheduler = &FFRTFacade::GetScheduler();
 
     workerGroup[qos_deadline_request].tg = std::make_unique<ThreadGroup>();
 
@@ -113,14 +114,14 @@ ExecuteUnit &ExecuteUnit::Instance()
     return SingletonRegister<ExecuteUnit>::Instance();
 }
 
-void ExecuteUnit::RegistInsCb(SingleInsCB<ExecuteUnit>::Instance &&cb)
+void ExecuteUnit::RegistInsCb(SingleInsCB<ExecuteUnit>::Instance&& cb)
 {
     SingletonRegister<ExecuteUnit>::RegistInsCb(std::move(cb));
 }
 
 ThreadGroup *ExecuteUnit::BindTG(QoS& qos)
 {
-    auto &tgwrap = workerGroup[qos];
+    auto& tgwrap = workerGroup[qos];
     if (!tgwrap.tg) {
         return nullptr;
     }
@@ -147,7 +148,7 @@ ThreadGroup *ExecuteUnit::BindTG(QoS& qos)
 
 void ExecuteUnit::BindWG(QoS& qos)
 {
-    auto &tgwrap = workerGroup[qos];
+    auto& tgwrap = workerGroup[qos];
     std::shared_lock<std::shared_mutex> lck(tgwrap.tgMutex);
     for (auto &thread : tgwrap.threads) {
         pid_t tid = thread.first->Id();
@@ -159,7 +160,7 @@ void ExecuteUnit::BindWG(QoS& qos)
 
 void ExecuteUnit::UnbindTG(QoS& qos)
 {
-    auto &tgwrap = workerGroup[qos];
+    auto& tgwrap = workerGroup[qos];
     if (!tgwrap.tg) {
         return;
     }
@@ -186,9 +187,9 @@ void ExecuteUnit::UnbindTG(QoS& qos)
     }
 }
 
-int ExecuteUnit::SetWorkerStackSize(const QoS &qos, size_t stack_size)
+int ExecuteUnit::SetWorkerStackSize(const QoS& qos, size_t stack_size)
 {
-    CPUWorkerGroup &group = workerGroup[qos];
+    CPUWorkerGroup& group = workerGroup[qos];
     std::lock_guard<std::shared_mutex> lck(group.tgMutex);
     if (!group.threads.empty()) {
         FFRT_SYSEVENT_LOGE("stack size can be set only when there is no worker.");
@@ -265,7 +266,7 @@ void ExecuteUnit::SubmitEscape(int qos, uint64_t totalWorkerNum)
 
     we_[qos]->tp = std::chrono::steady_clock::now() + std::chrono::milliseconds(CalEscapeInterval(totalWorkerNum));
     if (we_[qos]->cb == nullptr) {
-        we_[qos]->cb = [this, qos](WaitEntry *we) {
+        we_[qos]->cb = [this, qos](WaitEntry* we) {
             (void)we;
             ExecuteEscape(qos);
             submittedDelayedTask_[qos].store(false, std::memory_order_relaxed);
@@ -282,7 +283,7 @@ void ExecuteUnit::SubmitEscape(int qos, uint64_t totalWorkerNum)
 
 std::array<std::atomic<sched_mode_type>, QoS::MaxNum()> ExecuteUnit::schedMode{};
 
-bool ExecuteUnit::IncWorker(const QoS &qos)
+bool ExecuteUnit::IncWorker(const QoS& qos)
 {
     int workerQos = qos();
     if (workerQos < 0 || workerQos >= QoS::MaxNum()) {
@@ -345,7 +346,7 @@ void ExecuteUnit::DisableWorkerMonitor(const QoS& qos, int tid)
 void ExecuteUnit::RestoreThreadConfig()
 {
     for (auto qos = ffrt::QoS::Min(); qos < ffrt::QoS::Max(); ++qos) {
-        ffrt::CPUWorkerGroup &group = workerGroup[qos];
+        ffrt::CPUWorkerGroup& group = workerGroup[qos];
         std::lock_guard<std::shared_mutex> lck(group.tgMutex);
         for (auto &thread : group.threads) {
             thread.first->SetThreadAttr(qos);
@@ -353,9 +354,9 @@ void ExecuteUnit::RestoreThreadConfig()
     }
 }
 
-void ExecuteUnit::NotifyWorkers(const QoS &qos, int number)
+void ExecuteUnit::NotifyWorkers(const QoS& qos, int number)
 {
-    CPUWorkerGroup &group = workerGroup[qos];
+    CPUWorkerGroup& group = workerGroup[qos];
     std::lock_guard lg(group.lock);
     int increasableNumber = static_cast<int>(group.maxConcurrency) - (group.executingNum + group.sleepingNum);
     int wakeupNumber = std::min(number, group.sleepingNum);
@@ -417,14 +418,14 @@ void ExecuteUnit::WorkerRetired(CPUWorker *thread)
     FFRT_LOGD("to exit, qos[%d], tid[%d]", qos, tid);
 }
 
-void ExecuteUnit::WorkerJoinTg(const QoS &qos, pid_t pid)
+void ExecuteUnit::WorkerJoinTg(const QoS& qos, pid_t pid)
 {
     std::shared_lock<std::shared_mutex> lock(workerGroup[qos()].tgMutex);
     if (qos == qos_user_interactive || qos > qos_max) {
         (void)JoinWG(pid, qos);
         return;
     }
-    auto &tgwrap = workerGroup[qos()];
+    auto& tgwrap = workerGroup[qos()];
     if (!tgwrap.tg) {
         return;
     }
@@ -436,13 +437,13 @@ void ExecuteUnit::WorkerJoinTg(const QoS &qos, pid_t pid)
     tgwrap.tg->Join(pid);
 }
 
-void ExecuteUnit::WorkerLeaveTg(const QoS &qos, pid_t pid)
+void ExecuteUnit::WorkerLeaveTg(const QoS& qos, pid_t pid)
 {
     if (qos == qos_user_interactive || qos > qos_max) {
         (void)LeaveWG(pid, qos);
         return;
     }
-    auto &tgwrap = workerGroup[qos()];
+    auto& tgwrap = workerGroup[qos()];
     if (!tgwrap.tg) {
         return;
     }
@@ -454,7 +455,7 @@ void ExecuteUnit::WorkerLeaveTg(const QoS &qos, pid_t pid)
     tgwrap.tg->Leave(pid);
 }
 
-CPUWorker *ExecuteUnit::CreateCPUWorker(const QoS &qos)
+CPUWorker *ExecuteUnit::CreateCPUWorker(const QoS& qos)
 {
     return new (std::nothrow) CPUWorker(qos, workerGroup[qos].workerStackSize);
 }
@@ -498,7 +499,7 @@ void ExecuteUnit::ExecuteSetSilentMode(const QoS &qos, unsigned int silentMode)
 }
 #endif
 
-size_t ExecuteUnit::GetRunningNum(const QoS &qos, const CPUWorkerGroup &group)
+size_t ExecuteUnit::GetRunningNum(const QoS& qos, const CPUWorkerGroup& group)
 {
     size_t runningNum = group.executingNum;
 

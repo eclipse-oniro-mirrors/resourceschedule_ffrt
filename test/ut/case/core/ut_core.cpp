@@ -714,7 +714,7 @@ HWTEST_F(CoreTest, ffrt_core_test, TestSize.Level0)
     ffrt_task_attr_destroy(nullptr);
     ffrt_task_attr_set_name(&task_attr, nullptr);
     ffrt_task_attr_get_name(&task_attr);
-    const char * name = ffrt_task_attr_get_name(nullptr);
+    const char* name = ffrt_task_attr_get_name(nullptr);
     EXPECT_EQ(name, nullptr);
     ffrt_task_attr_set_stack_size(&task_attr, size);
     ffrt_task_attr_set_stack_size(nullptr, size);

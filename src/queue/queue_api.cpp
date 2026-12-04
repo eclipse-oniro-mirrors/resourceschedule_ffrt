@@ -21,6 +21,7 @@
 #include "queue/queue_attr_private.h"
 #include "queue/queue_handler.h"
 #include "util/common_const.h"
+#include "util/ffrt_facade.h"
 
 constexpr uint64_t MAX_TIMEOUT_US_COUNT = 1000000ULL * 100 * 60 * 60 * 24 * 365; // 100 year
 
@@ -203,12 +204,29 @@ ffrt_queue_t ffrt_queue_create(ffrt_queue_type_t type, const char* name, const f
     return static_cast<ffrt_queue_t>(handler);
 }
 
+static void ffrt_event_handler_adapter_queue_destroy(ffrt_queue_t queue)
+{
+    FFRT_COND_DO_ERR((queue == nullptr), return, "input invalid, queue is nullptr");
+    QueueHandler* handler = static_cast<QueueHandler*>(queue);
+    QueueHandler::IncPendingAsyncQueueDestroy();
+    ffrt::submit([handler]() {
+        delete handler;
+        QueueHandler::DecPendingAsyncQueueDestroy();
+        }, {}, {});
+}
+
 API_ATTRIBUTE((visibility("default")))
 void ffrt_queue_destroy(ffrt_queue_t queue)
 {
     FFRT_COND_DO_ERR((queue == nullptr), return, "input invalid, queue is nullptr");
     QueueHandler* handler = static_cast<QueueHandler*>(queue);
-    delete handler;
+    bool isAdapterQueue = (handler->GetType() == ffrt_queue_eventhandler_adapter);
+    if (isAdapterQueue && IsCalledOnMainThread()) {
+        FFRT_LOGI("async destroy queue [queueId=%u] on main thread", handler->GetQueueId());
+        ffrt_event_handler_adapter_queue_destroy(queue);
+    } else {
+        delete handler;
+    }
 }
 
 API_ATTRIBUTE((visibility("default")))
@@ -408,7 +426,7 @@ ffrt_queue_t ffrt_get_current_queue(void)
         return nullptr, "failed to load GetCurrentEventHandler Func.");
     void* workerHandler = EventHandlerAdapter::Instance()->GetCurrentEventHandler();
     FFRT_COND_DO_ERR((workerHandler == nullptr), return nullptr, "failed to get ArkTs worker queue.");
-    QueueHandler *handler = new (std::nothrow) QueueHandler(
+    QueueHandler* handler = new (std::nothrow) QueueHandler(
         "current_queue", nullptr, ffrt_queue_eventhandler_interactive);
     FFRT_COND_DO_ERR((handler == nullptr), return nullptr, "failed to construct WorkerThreadQueueHandler");
     handler->SetEventHandler(workerHandler);
