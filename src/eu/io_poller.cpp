@@ -105,6 +105,7 @@ void IOPoller::Run()
 
 int IOPoller::PollOnce(int timeout) noexcept
 {
+    ReleaseRetiredWakeData();
     pollerCount_++;
     std::array<epoll_event, EPOLL_EVENT_SIZE> waitedEvents;
     int nfds = epoll_wait(epFd_, waitedEvents.data(), waitedEvents.size(), timeout);

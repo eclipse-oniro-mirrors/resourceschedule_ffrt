@@ -135,6 +135,7 @@ public:
     }
 
     void ReleaseFdWakeData() noexcept;
+    void ReleaseRetiredWakeData() noexcept;
     void WakeSyncTask(std::unordered_map<CoTask*, EventVec>& syncTaskEvents) noexcept;
 
     void CacheEventsAndDoMask(CoTask* task, EventVec& eventVec) noexcept;
@@ -160,6 +161,7 @@ public:
     mutable fast_mutex mapMutex_;     // 保护共享数据的互斥锁
 
     std::unordered_map<int, WakeDataList> wakeDataMap_; // fd到事件数据的映射
+    WakeDataList retiredWakeData_; // 已从epoll替换、等待本轮事件处理结束的数据
     std::unordered_map<int, int> delCntMap_; // 删除计数
     std::unordered_map<CoTask*, SyncData> waitTaskMap_; // 等待任务映射
     std::unordered_map<CoTask*, EventVec> cachedTaskEvents_; // 缓存的任务事件
@@ -170,7 +172,8 @@ public:
     bool exitFlag_ { true }; // 线程退出标志
     bool teardown_ { false }; // 析构标志
     std::atomic<uint64_t> pollerCount_ { 0 }; // 轮询计数
-    std::atomic_bool fdEmpty_ {true};
+    std::atomic_bool fdEmpty_ { true };
+    std::atomic_bool retiredWakeDataEmpty_ { true };
 };
 } // namespace ffrt
 #endif
