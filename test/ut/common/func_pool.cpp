@@ -30,7 +30,7 @@ using namespace std;
 using namespace ffrt;
 
 // its value is equles to the number of submitted task
-void NestedFib(int num, int& count)
+void NestedFib(int num, int &count)
 {
     if (num <= 1) {
         count = 0;
@@ -44,7 +44,7 @@ void NestedFib(int num, int& count)
     }
 }
 
-void NestedAddOne(int deepth, int& val)
+void NestedAddOne(int deepth, int &val)
 {
     if (deepth == 0) {
         val = 0;

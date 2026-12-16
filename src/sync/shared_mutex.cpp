@@ -15,7 +15,7 @@
 
 #include "shared_mutex_private.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/dfx_watchpoint.h"
+#include "dfx/trace/ffrt_trace.h"
 
 #include "internal_inc/osal.h"
 #include "internal_inc/types.h"
@@ -105,7 +105,7 @@ void SharedMutexPrivate::Wait(LinkedList& wList, SharedMutexWaitType wtType)
             task->Wake();
         }
     } else {
-        DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_SHARED_MUTEX>(task->gid);
+        FFRT_BLOCK_TRACER(task->gid, smx);
         CoWait([&](CoTask* task) -> bool {
             task->we.wtType = wtType;
             wList.PushBack(task->we.node);

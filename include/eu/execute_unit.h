@@ -48,7 +48,6 @@ constexpr int DEEP_SLEEP_NUM_DOUBLE = 2;
 }
 
 namespace ffrt {
-class Scheduler;
 enum class TaskNotifyType {
     TASK_PICKED = 0,
     TASK_ADDED,
@@ -177,7 +176,7 @@ struct EscapeConfig {
 
 class ExecuteUnit {
 public:
-    static void RegistInsCb(SingleInsCB<ExecuteUnit>::Instance&& cb);
+    static void RegistInsCb(SingleInsCB<ExecuteUnit>::Instance &&cb);
 
     ThreadGroup* BindTG(QoS& qos);
     void UnbindTG(QoS& qos);
@@ -185,7 +184,7 @@ public:
 
     // event notify
     template <TaskNotifyType TYPE>
-    void NotifyTask(const QoS& qos, bool isPollWait = false, bool isRisingEdge = false)
+    void NotifyTask(const QoS &qos, bool isPollWait = false, bool isRisingEdge = false)
     {
         if constexpr (TYPE == TaskNotifyType::TASK_ADDED) {
             PokeAdd(qos);
@@ -205,9 +204,9 @@ public:
         return workerGroup[qos];
     }
 
-    virtual inline int SetWorkerMaxNum(const QoS& qos, uint32_t num)
+    virtual inline int SetWorkerMaxNum(const QoS &qos, uint32_t num)
     {
-        CPUWorkerGroup& group = workerGroup[qos];
+        CPUWorkerGroup &group = workerGroup[qos];
         std::lock_guard lk(group.lock);
         if (group.setWorkerMaxNum) {
             FFRT_SYSEVENT_LOGE("qos[%d] worker num can only been setup once", qos());
@@ -218,7 +217,7 @@ public:
         return 0;
     }
 
-    int SetWorkerStackSize(const QoS& qos, size_t stack_size);
+    int SetWorkerStackSize(const QoS &qos, size_t stack_size);
 
     // worker escape
     int SetEscapeEnable(uint64_t oneStageIntervalMs, uint64_t twoStageIntervalMs, uint64_t threeStageIntervalMs,
@@ -260,7 +259,7 @@ public:
         schedMode[qos].store(mode);
     }
 
-    inline sched_mode_type GetSchedMode(int qos)
+    inline sched_mode_type GetSchedMode(const QoS qos)
     {
         return schedMode[qos].load();
     }
@@ -282,7 +281,7 @@ public:
     virtual void DisableWorkerMonitor(const QoS& qos, int tid);
     void RestoreThreadConfig();
 
-    virtual void NotifyWorkers(const QoS& qos, int number);
+    virtual void NotifyWorkers(const QoS &qos, int number);
 
     // used for worker sharing
     bool WorkerShare(CPUWorker* worker, bool(*taskFunction)(int, CPUWorker*));
@@ -304,14 +303,14 @@ public:
 #endif
 
 protected:
-    virtual void WakeupWorkers(const QoS& qos) = 0;
+    virtual void WakeupWorkers(const QoS &qos) = 0;
 
     // worker manipulate op
-    bool IncWorker(const QoS& qos);
+    bool IncWorker(const QoS &qos);
 
     // worker rtg config
-    void WorkerJoinTg(const QoS& qos, pid_t pid);
-    void WorkerLeaveTg(const QoS& qos, pid_t pid);
+    void WorkerJoinTg(const QoS &qos, pid_t pid);
+    void WorkerLeaveTg(const QoS &qos, pid_t pid);
 
     // worker group info
     inline bool IsExceedDeepSleepThreshold()
@@ -319,7 +318,7 @@ protected:
         int totalWorker = 0;
         int deepSleepingWorkerNum = 0;
         for (unsigned int i = 0; i < static_cast<unsigned int>(QoS::Max()); i++) {
-            CPUWorkerGroup& group = workerGroup[i];
+            CPUWorkerGroup &group = workerGroup[i];
             std::lock_guard lk(group.lock);
             deepSleepingWorkerNum += group.deepSleepingWorkerNum;
             totalWorker += group.executingNum + group.sleepingNum;
@@ -328,19 +327,18 @@ protected:
     }
 
     // worker group state
-    virtual void IntoSleep(const QoS& qos) = 0;
+    virtual void IntoSleep(const QoS &qos) = 0;
 
     ExecuteUnit();
     virtual ~ExecuteUnit();
 
-    size_t GetRunningNum(const QoS& qos, const CPUWorkerGroup &group);
+    size_t GetRunningNum(const QoS &qos, const CPUWorkerGroup &group);
     void ReportEscapeEvent(int qos, size_t totalNum);
 
     CPUWorkerGroup workerGroup[QoS::MaxNum()];
     std::atomic_uint64_t workerNum = 0;
     std::atomic_bool tearDown{false};
     std::atomic_bool tearDownFinish{false};
-    Scheduler* scheduler{nullptr};
 #ifdef FFRT_WORKERS_DYNAMIC_SCALING
     bool blockAwareInit{false};
     bool stopMonitor{false};
@@ -355,12 +353,12 @@ protected:
 private:
     friend class FFRTFacade;
     static ExecuteUnit &Instance(); // use FFRTFacade::GetExecuteUnit to get EU Instance
-    CPUWorker *CreateCPUWorker(const QoS& qos);
+    CPUWorker *CreateCPUWorker(const QoS &qos);
 
-    virtual void PokeAdd(const QoS& qos) = 0;
-    virtual void PokePick(const QoS& qos) = 0;
-    virtual void PokeEscape(const QoS& qos, bool isPollWait) = 0;
-    virtual void PokeAddRtq(const QoS& qos, bool isRisingEdge) = 0;
+    virtual void PokeAdd(const QoS &qos) = 0;
+    virtual void PokePick(const QoS &qos) = 0;
+    virtual void PokeEscape(const QoS &qos, bool isPollWait) = 0;
+    virtual void PokeAddRtq(const QoS &qos, bool isRisingEdge) = 0;
 
     // eu sched mode array
     static std::array<std::atomic<sched_mode_type>, QoS::MaxNum()> schedMode;
@@ -368,7 +366,7 @@ private:
     // worker escape
     EscapeConfig escapeConfig;
     std::atomic<bool> submittedDelayedTask_[QoS::MaxNum()] = {0};
-    WaitUntilEntry* we_[QoS::MaxNum()] = {nullptr};
+    WaitUntilEntry *we_[QoS::MaxNum()] = {nullptr};
     virtual void ExecuteEscape(int qos) = 0;
 
     inline uint64_t CalEscapeInterval(uint16_t totalWorkerNum)

@@ -15,7 +15,6 @@
 #include "tm/queue_task.h"
 #include "dfx/trace/ffrt_trace.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/dfx_watchpoint.h"
 #include "dfx/trace_record/ffrt_trace_record.h"
 #include "c/task.h"
 #include "util/ffrt_facade.h"
@@ -70,25 +69,37 @@ QueueTask::~QueueTask()
 void QueueTask::Prepare()
 {
     SetStatus<TaskStatus::ENQUEUED>();
+    FFRTTraceRecord::TaskSubmit<ffrt_queue_task>(qos_, &createTime, &fromTid);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+    if (TraceChainAdapter::Instance().HiTraceChainGetId().valid == HITRACE_ID_VALID) {
+        traceId_ = TraceChainAdapter::Instance().HiTraceChainCreateSpan();
+    }
+#endif
 }
 
 void QueueTask::Ready()
 {
     QoS taskQos = qos_;
-    this->SetStatus<TaskStatus::READY>();
-    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask<ffrt_queue_task>(
-        this, false, GetHandler()->IsOvercommitQueue());
+    FFRTTraceRecord::TaskSubmit<ffrt_queue_task>(taskQos);
 
+    this->SetStatus<TaskStatus::READY>();
+    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask(this, false);
+
+    FFRTTraceRecord::TaskEnqueue<ffrt_queue_task>(taskQos);
     FFRTFacade::GetExecuteUnit().NotifyTask<TaskNotifyType::TASK_ADDED_RTQ>(taskQos, false, isRisingEdge);
 }
 
 void QueueTask::Finish()
 {
+    if (createTime != 0) {
+        FFRTTraceRecord::TaskDone<ffrt_queue_task>(qos_(), this);
+    }
     auto f = reinterpret_cast<ffrt_function_header_t *>(func_storage);
     if (f->destroy) {
         f->destroy(f);
     }
     Notify();
+    FFRT_TASKDONE_MARKER(gid);
 }
 
 void QueueTask::FreeMem()
@@ -97,7 +108,9 @@ void QueueTask::FreeMem()
     if (pollerEnable) {
         FFRTFacade::GetIOPoller().ClearCachedEvents(this);
     }
-    DfxWatchPoint::OnQueueTaskMemFree(this);
+#ifdef FFRT_ASYNC_STACKTRACE
+    FFRTReleaseStackId(stackId);
+#endif
     TaskFactory<QueueTask>::Free(this);
 }
 
@@ -131,7 +144,6 @@ void QueueTask::Execute()
         return;
     }
     handler_->Dispatch(this);
-    DfxWatchPoint::AfterQueueBatchExecute(this);
     UnbindCoRoutione();
     DecDeleteRef();
 }

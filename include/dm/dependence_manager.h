@@ -61,7 +61,7 @@ inline void OutsDedup(std::vector<const void *>& outsNoDup, const ffrt_deps_t* o
 }
 
 inline void InsDedup(std::vector<CPUEUTask*> &in_handles, std::vector<const void *> &insNoDup,
-    std::vector<const void *> &outsNoDup, const ffrt_deps_t* ins)
+    std::vector<const void *> &outsNoDup, const ffrt_deps_t *ins)
 {
     for (uint32_t i = 0; i < ins->len; i++) {
         if (std::find(outsNoDup.begin(), outsNoDup.end(), ins->items[i].ptr) == outsNoDup.end()) {
@@ -76,10 +76,10 @@ inline void InsDedup(std::vector<CPUEUTask*> &in_handles, std::vector<const void
 
 class DependenceManager : public NonCopyable {
 public:
-    static void RegistInsCb(SingleInsCB<DependenceManager>::Instance&& cb);
+    static void RegistInsCb(SingleInsCB<DependenceManager>::Instance &&cb);
 
-    virtual bool onSubmit(bool has_handle, ffrt_task_handle_t& handle, ffrt_function_header_t* f,
-        const ffrt_deps_t* ins, const ffrt_deps_t* outs, const task_attr_private *attr, bool isNeedRetry) = 0;
+    virtual bool onSubmit(bool has_handle, ffrt_task_handle_t &handle, ffrt_function_header_t *f,
+        const ffrt_deps_t *ins, const ffrt_deps_t *outs, const task_attr_private *attr, bool isNeedRetry) = 0;
 
     virtual void onWait() = 0;
 

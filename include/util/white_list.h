@@ -20,7 +20,6 @@
 #include <mutex>
 #include <string>
 #include <array>
-#include "internal_inc/osal.h"
 
 namespace ffrt {
 
@@ -54,12 +53,10 @@ public:
     static WhiteList& GetInstance();
     void LoadFromFile();
     bool IsEnabled(WhiteListKey key, bool defaultWhenAbnormal);
-    static bool IsSetThreadAttrEnabled();
 
 private:
     WhiteList();
-    FFRT_NOINLINE bool IsEnabledSlowPath(WhiteListKey key, bool defaultWhenAbnormal);
-    FFRT_NOINLINE bool IsSetThreadAttrEnabledSlow();
+    bool TryRefreshWhiteListOnInit();
     WhiteList(const WhiteList&) = delete;
     WhiteList& operator=(const WhiteList&) = delete;
 

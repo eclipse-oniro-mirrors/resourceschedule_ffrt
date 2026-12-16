@@ -186,11 +186,11 @@ void WorkerMonitor::CheckWorkerStatus()
     }
 
     if (timeoutFunctions.size() > 0) {
-        FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([this, timeoutFunctions] {
+        FFRTFacade::GetDelayedWorker().SubmitAsyncTask([this, timeoutFunctions] {
             for (const auto& timeoutFunction : timeoutFunctions) {
                 RecordSymbolAndBacktrace(timeoutFunction);
             }
-            }, "RecordSymbolAndBacktrace", true);
+            }, {}, {this}, task_attr().qos(qos_background).name("RecordSymbolAndBacktrace"));
     }
 
     SubmitSamplingTask();

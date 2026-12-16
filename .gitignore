@@ -6,7 +6,3 @@ test/build
 benchmarks/output
 output
 trace.json
-codespec/
-
-# codegraph index cache
-.codegraph/

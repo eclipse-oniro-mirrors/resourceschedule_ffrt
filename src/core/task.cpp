@@ -30,7 +30,7 @@
 #include "eu/osattr_manager.h"
 #include "eu/cpu_worker.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/dfx_watchpoint.h"
+#include "dfx/trace_record/ffrt_trace_record.h"
 #include "dfx/watchdog/watchdog_util.h"
 #include "util/func_manager.h"
 #include "util/ffrt_facade.h"
@@ -60,18 +60,18 @@ inline void ResetTaskTimeoutCb(ffrt::task_attr_private* p)
     p->timeoutCb_ = nullptr;
 }
 
-void OnSubmitUV(ffrt_executor_task_t* task, const task_attr_private *attr)
+void OnSubmitUV(ffrt_executor_task_t *task, const task_attr_private *attr)
 {
     FFRT_PERF_TRACE_SCOPED_BY_GROUP(DM, DM_OnSubmitUV, DEFAULT_CONFIG);
     FFRT_TRACE_SCOPE(1, OnSubmitUV);
     UVTask* uvTask = TaskFactory<UVTask>::Alloc();
     new(uvTask) UVTask(task, attr);
-    DfxWatchPoint::OnUVTaskSubmit(uvTask);
+    FFRT_EXECUTOR_TASK_SUBMIT_MARKER(uvTask->gid);
     uvTask->Ready();
 }
 
-inline void submit_impl(bool has_handle, ffrt_task_handle_t& handle, ffrt_function_header_t* f,
-    const ffrt_deps_t* ins, const ffrt_deps_t* outs, const task_attr_private *attr)
+inline void submit_impl(bool has_handle, ffrt_task_handle_t &handle, ffrt_function_header_t *f,
+    const ffrt_deps_t *ins, const ffrt_deps_t *outs, const task_attr_private *attr)
 {
     FFRTFacade::GetDependenceManager().onSubmit(has_handle, handle, f, ins, outs, attr, false);
 }
@@ -86,12 +86,12 @@ void DestroyFunctionWrapper(ffrt_function_header_t* f,
     f->destroy(f);
     // 按照kind转化为对应类型，释放内存
     if (kind == ffrt_function_kind_general) {
-        CPUEUTask* t = reinterpret_cast<CPUEUTask *>(static_cast<uintptr_t>(
+        CPUEUTask *t = reinterpret_cast<CPUEUTask *>(static_cast<uintptr_t>(
             static_cast<size_t>(reinterpret_cast<uintptr_t>(f)) - OFFSETOF(CPUEUTask, func_storage)));
         TaskFactory<CPUEUTask>::Free_(t);
         return;
     }
-    QueueTask* t = reinterpret_cast<QueueTask *>(static_cast<uintptr_t>(
+    QueueTask *t = reinterpret_cast<QueueTask *>(static_cast<uintptr_t>(
         static_cast<size_t>(reinterpret_cast<uintptr_t>(f)) - OFFSETOF(QueueTask, func_storage)));
     TaskFactory<QueueTask>::Free_(t);
 }
@@ -116,7 +116,7 @@ void clear_trace_tag()
 }
 
 void CreateDelayDeps(
-    ffrt_task_handle_t& handle, const ffrt_deps_t* in_deps, const ffrt_deps_t* out_deps, task_attr_private *p)
+    ffrt_task_handle_t &handle, const ffrt_deps_t *in_deps, const ffrt_deps_t *out_deps, task_attr_private *p)
 {
     // setting dependences is not supportted for delayed task
     if (unlikely(((in_deps != nullptr) && (in_deps->len != 0)) || ((out_deps != nullptr) && (out_deps->len != 0)))) {
@@ -129,7 +129,7 @@ void CreateDelayDeps(
         this_task::sleep_for(std::chrono::microseconds(delayUs));
         FFRT_LOGD("submit task delay time [%d us] has ended.", delayUs);
     };
-    ffrt_function_header_t* delay_func = create_function_wrapper(std::move(func));
+    ffrt_function_header_t *delay_func = create_function_wrapper(std::move(func));
     submit_impl(true, handle, delay_func, nullptr, nullptr, reinterpret_cast<task_attr_private *>(p));
 }
 } // namespace ffrt
@@ -138,7 +138,7 @@ void CreateDelayDeps(
 extern "C" {
 #endif
 API_ATTRIBUTE((visibility("default")))
-int ffrt_task_attr_init(ffrt_task_attr_t* attr)
+int ffrt_task_attr_init(ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -152,7 +152,7 @@ int ffrt_task_attr_init(ffrt_task_attr_t* attr)
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_destroy(ffrt_task_attr_t* attr)
+void ffrt_task_attr_destroy(ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -164,7 +164,7 @@ void ffrt_task_attr_destroy(ffrt_task_attr_t* attr)
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_set_name(ffrt_task_attr_t* attr, const char* name)
+void ffrt_task_attr_set_name(ffrt_task_attr_t *attr, const char *name)
 {
     if (unlikely(!attr || !name)) {
         FFRT_LOGE("invalid attr or name");
@@ -174,18 +174,18 @@ void ffrt_task_attr_set_name(ffrt_task_attr_t* attr, const char* name)
 }
 
 API_ATTRIBUTE((visibility("default")))
-const char *ffrt_task_attr_get_name(const ffrt_task_attr_t* attr)
+const char *ffrt_task_attr_get_name(const ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
         return nullptr;
     }
-    ffrt_task_attr_t* p = const_cast<ffrt_task_attr_t *>(attr);
+    ffrt_task_attr_t *p = const_cast<ffrt_task_attr_t *>(attr);
     return (reinterpret_cast<ffrt::task_attr_private *>(p))->name_.c_str();
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_set_qos(ffrt_task_attr_t* attr, ffrt_qos_t qos)
+void ffrt_task_attr_set_qos(ffrt_task_attr_t *attr, ffrt_qos_t qos)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -199,7 +199,7 @@ void ffrt_task_attr_set_qos(ffrt_task_attr_t* attr, ffrt_qos_t qos)
 }
 
 API_ATTRIBUTE((visibility("default")))
-ffrt_qos_t ffrt_task_attr_get_qos(const ffrt_task_attr_t* attr)
+ffrt_qos_t ffrt_task_attr_get_qos(const ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -210,7 +210,7 @@ ffrt_qos_t ffrt_task_attr_get_qos(const ffrt_task_attr_t* attr)
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_set_delay(ffrt_task_attr_t* attr, uint64_t delay_us)
+void ffrt_task_attr_set_delay(ffrt_task_attr_t *attr, uint64_t delay_us)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -226,18 +226,18 @@ void ffrt_task_attr_set_delay(ffrt_task_attr_t* attr, uint64_t delay_us)
 }
 
 API_ATTRIBUTE((visibility("default")))
-uint64_t ffrt_task_attr_get_delay(const ffrt_task_attr_t* attr)
+uint64_t ffrt_task_attr_get_delay(const ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
         return 0;
     }
-    ffrt_task_attr_t* p = const_cast<ffrt_task_attr_t *>(attr);
+    ffrt_task_attr_t *p = const_cast<ffrt_task_attr_t *>(attr);
     return (reinterpret_cast<ffrt::task_attr_private *>(p))->delay_;
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_set_timeout(ffrt_task_attr_t* attr, uint64_t timeout_us)
+void ffrt_task_attr_set_timeout(ffrt_task_attr_t *attr, uint64_t timeout_us)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -258,13 +258,13 @@ void ffrt_task_attr_set_timeout(ffrt_task_attr_t* attr, uint64_t timeout_us)
 }
 
 API_ATTRIBUTE((visibility("default")))
-uint64_t ffrt_task_attr_get_timeout(const ffrt_task_attr_t* attr)
+uint64_t ffrt_task_attr_get_timeout(const ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
         return 0;
     }
-    ffrt_task_attr_t* p = const_cast<ffrt_task_attr_t *>(attr);
+    ffrt_task_attr_t *p = const_cast<ffrt_task_attr_t *>(attr);
     return (reinterpret_cast<ffrt::task_attr_private *>(p))->timeout_;
 }
 
@@ -325,7 +325,7 @@ ffrt_queue_priority_t ffrt_task_attr_get_queue_priority(const ffrt_task_attr_t* 
         FFRT_LOGE("attr should be a valid address");
         return ffrt_queue_priority_immediate;
     }
-    ffrt_task_attr_t* p = const_cast<ffrt_task_attr_t *>(attr);
+    ffrt_task_attr_t *p = const_cast<ffrt_task_attr_t *>(attr);
     return static_cast<ffrt_queue_priority_t>((reinterpret_cast<ffrt::task_attr_private *>(p))->prio_);
 }
 
@@ -360,8 +360,8 @@ void *ffrt_alloc_auto_managed_function_storage_base(ffrt_function_kind_t kind)
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_submit_base(ffrt_function_header_t* f, const ffrt_deps_t* in_deps, const ffrt_deps_t* out_deps,
-    const ffrt_task_attr_t* attr)
+void ffrt_submit_base(ffrt_function_header_t *f, const ffrt_deps_t *in_deps, const ffrt_deps_t *out_deps,
+    const ffrt_task_attr_t *attr)
 {
     if (unlikely(!f)) {
         FFRT_LOGE("function handler should not be empty");
@@ -397,8 +397,8 @@ void ffrt_submit_f(ffrt_function_t func, void* arg, const ffrt_deps_t* in_deps, 
 }
 
 API_ATTRIBUTE((visibility("default")))
-ffrt_task_handle_t ffrt_submit_h_base(ffrt_function_header_t* f, const ffrt_deps_t* in_deps,
-    const ffrt_deps_t* out_deps, const ffrt_task_attr_t* attr)
+ffrt_task_handle_t ffrt_submit_h_base(ffrt_function_header_t *f, const ffrt_deps_t *in_deps,
+    const ffrt_deps_t *out_deps, const ffrt_task_attr_t *attr)
 {
     if (unlikely(!f)) {
         FFRT_LOGE("function handler should not be empty");
@@ -467,7 +467,7 @@ uint64_t ffrt_task_handle_get_id(ffrt_task_handle_t handle)
 
 // wait
 API_ATTRIBUTE((visibility("default")))
-void ffrt_wait_deps(const ffrt_deps_t* deps)
+void ffrt_wait_deps(const ffrt_deps_t *deps)
 {
     if (unlikely(!deps)) {
         FFRT_LOGE("deps should not be empty");
@@ -660,7 +660,12 @@ int ffrt_executor_task_cancel(ffrt_executor_task_t* task, const ffrt_qos_t qos)
     FFRT_COND_DO_ERR((qos == ffrt::qos_inherit || qos > ffrt::qos_max), return 0, "Level incorrect");
     FFRT_COND_DO_ERR((task == nullptr), return 0, "libuv task is NULL");
 
-    return static_cast<int>(ffrt::FFRTFacade::GetScheduler().CancelUVWork(task, qos));
+    ffrt::Scheduler* sch = &ffrt::FFRTFacade::GetScheduler();
+    bool ret = sch->CancelUVWork(task, qos);
+    if (ret) {
+        ffrt::FFRTTraceRecord::TaskCancel<ffrt_uv_task>(qos);
+    }
+    return static_cast<int>(ret);
 }
 
 API_ATTRIBUTE((visibility("default")))
@@ -771,7 +776,7 @@ void ffrt_set_sched_mode(ffrt_qos_t qos, ffrt_sched_mode mode)
 }
 
 API_ATTRIBUTE((visibility("default")))
-void ffrt_task_attr_set_group(ffrt_task_attr_t* attr)
+void ffrt_task_attr_set_group(ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");
@@ -781,7 +786,7 @@ void ffrt_task_attr_set_group(ffrt_task_attr_t* attr)
 }
 
 API_ATTRIBUTE((visibility("default")))
-bool ffrt_task_attr_get_group(ffrt_task_attr_t* attr)
+bool ffrt_task_attr_get_group(ffrt_task_attr_t *attr)
 {
     if (unlikely(!attr)) {
         FFRT_LOGE("attr should be a valid address");

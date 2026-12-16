@@ -16,9 +16,7 @@
 #define FFRT_QUEUE_HANDLER_H
 
 #include <atomic>
-#include <condition_variable>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <shared_mutex>
 #include <unordered_map>
@@ -66,8 +64,6 @@ public:
     void TransferTask(QueueTask* task);
     void TransferInitTask();
 
-    bool IsOvercommitQueue() const { return isOvercommitQueue_; }
-
     std::string GetDfxInfo(int index) const;
     std::pair<std::vector<uint64_t>, uint64_t> EvaluateTaskTimeout(uint64_t timeoutThreshold, uint64_t timeoutUs,
         std::stringstream& ss, std::vector<QueueTimeoutReportInfo>& pendingReports);
@@ -81,12 +77,6 @@ public:
     }
 
     QueueTask* PickUpTask();
-
-    // Async queue destroy bookkeeping: counted by the producer, waited on byProcessExitManager
-    // at process exit so that a pending async delete of an adapter queue completes first.
-    static void IncPendingAsyncQueueDestroy();
-    static void DecPendingAsyncQueueDestroy();
-    static void WaitPendingAsyncQueueDestroy();
 
     inline bool IsValidForLoop()
     {
@@ -212,11 +202,6 @@ private:
     bool threadMode_ = false;
     int queueType_;
     std::atomic_bool isOnLoop_ = false;
-    bool isOvercommitQueue_ = false;
-
-    static std::mutex pendingDestroyMtx_;
-    static std::condition_variable pendingDestroyCv_;
-    static int pendingDestroyCnt_;
 };
 } // namespace ffrt
 

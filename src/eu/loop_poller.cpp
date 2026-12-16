@@ -52,9 +52,17 @@ void LoopPoller::ProcessWaitedFds(int nfds, std::unordered_map<CoTask*, EventVec
         }
 
         if (data->cb != nullptr) {
-            DfxWatchPoint::BeforeAsyncCbExecute(&data->traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+            if (data->traceId.valid == HITRACE_ID_VALID) {
+                TraceChainAdapter::Instance().HiTraceChainRestoreId(&data->traceId);
+            }
+#endif
             data->cb(data->data, waitedEvents[i].events);
-            DfxWatchPoint::AfterAsyncCbExecute(&data->traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+            if (data->traceId.valid == HITRACE_ID_VALID) {
+                TraceChainAdapter::Instance().HiTraceChainClearId();
+            }
+#endif
             continue;
         }
 
@@ -161,9 +169,17 @@ void LoopPoller::ExecuteTimerCb(TimePoint timer) noexcept
 
         if (data.cb != nullptr) {
             timerMutex_.unlock();
-            DfxWatchPoint::BeforeAsyncCbExecute(&data.traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+            if (data.traceId.valid == HITRACE_ID_VALID) {
+                TraceChainAdapter::Instance().HiTraceChainRestoreId(&data.traceId);
+            }
+#endif
             data.cb(data.data);
-            DfxWatchPoint::AfterAsyncCbExecute(&data.traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+            if (data.traceId.valid == HITRACE_ID_VALID) {
+                TraceChainAdapter::Instance().HiTraceChainClearId();
+            }
+#endif
             timerMutex_.lock();
             executedHandle_[data.handle] = TimerStatus::EXECUTED;
         } else if (data.task != nullptr) {

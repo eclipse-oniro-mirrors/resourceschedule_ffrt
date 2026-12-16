@@ -28,7 +28,6 @@ bool TaskScheduler::PushUVTaskToWaitingQueue(UVTask* task)
     std::lock_guard lg(uvMtx);
     if (uvTaskConcurrency_ >= UV_TASK_MAX_CONCURRENCY) {
         uvTaskWaitingQueue_.push_back(task);
-        DfxWatchPoint::OnUVTaskPushToWaitingQueue(task);
         return true;
     }
 

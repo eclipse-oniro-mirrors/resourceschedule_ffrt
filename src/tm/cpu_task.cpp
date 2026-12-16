@@ -14,7 +14,7 @@
  */
 #include "tm/cpu_task.h"
 #include <securec.h>
-#include "dfx/dfx_watchpoint.h"
+#include "dfx/trace_record/ffrt_trace_record.h"
 #include "dm/dependence_manager.h"
 
 #include "internal_inc/osal.h"
@@ -43,6 +43,7 @@ void CPUEUTask::SetQos(const QoS& newQos)
 void CPUEUTask::Prepare()
 {
     this->SetStatus<TaskStatus::SUBMITTED>();
+    FFRTTraceRecord::TaskSubmit<ffrt_normal_task>(qos_, &createTime, &fromTid);
 }
 
 void CPUEUTask::Ready()
@@ -50,7 +51,8 @@ void CPUEUTask::Ready()
     int qos = qos_();
     bool notifyWorker = notifyWorker_;
     this->SetStatus<TaskStatus::READY>();
-    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask<ffrt_normal_task>(this, false);
+    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask(this, false);
+    FFRTTraceRecord::TaskEnqueue<ffrt_normal_task>(qos);
     if (notifyWorker) {
         FFRTFacade::GetExecuteUnit().NotifyTask<TaskNotifyType::TASK_ADDED_RTQ>(qos, false, isRisingEdge);
     }
@@ -66,7 +68,9 @@ void CPUEUTask::FreeMem()
 #ifdef FFRT_TASK_LOCAL_ENABLE
     TaskTsdDeconstruct(this);
 #endif
-    DfxWatchPoint::OnNormalTaskMemFree(this);
+#ifdef FFRT_ASYNC_STACKTRACE
+    FFRTReleaseStackId(stackId);
+#endif
     auto f = reinterpret_cast<ffrt_function_header_t*>(func_storage);
     if ((f->reserve[0] & MASK_FOR_HCS_TASK) != MASK_FOR_HCS_TASK) {
         TaskFactory<CPUEUTask>::Free(this);
@@ -84,11 +88,11 @@ void CPUEUTask::Execute()
     FFRTTraceRecord::TaskExecute(&executeTime);
     auto f = reinterpret_cast<ffrt_function_header_t*>(func_storage);
     auto exp = ffrt::SkipStatus::SUBMITTED;
-    if (!USE_COROUTINE) {
-        DfxWatchPoint::BeforeNormalTaskExecuteThreadMode(this);
-    } else {
-        DfxWatchPoint::BeforeNormalTaskExecuteCoroutineMode(this);
+#ifdef FFRT_OH_WATCHDOG_ENABLE
+    if (isWatchdogEnable) {
+        RemoveTaskFromWatchdog(gid);
     }
+#endif
     if (likely(__atomic_compare_exchange_n(&skipped, &exp, ffrt::SkipStatus::EXECUTED, 0,
         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))) {
         SetStatus<TaskStatus::EXECUTING>();
@@ -99,7 +103,7 @@ void CPUEUTask::Execute()
             f->destroy(f);
         }
     }
-    DfxWatchPoint::AfterNormalTaskFinish(this);
+    FFRT_TASKDONE_MARKER(gid);
     // skipped task can not be marked as finish
     if (curStatus == TaskStatus::EXECUTING) {
         SetStatus<TaskStatus::FINISH>();
@@ -119,7 +123,7 @@ void CPUEUTask::Execute()
     }
 }
 
-CPUEUTask::CPUEUTask(const task_attr_private *attr, CPUEUTask* parent, const uint64_t& id)
+CPUEUTask::CPUEUTask(const task_attr_private *attr, CPUEUTask *parent, const uint64_t &id)
     : CoTask(ffrt_normal_task, attr), parent(parent)
 {
     if (attr && !attr->name_.empty()) {

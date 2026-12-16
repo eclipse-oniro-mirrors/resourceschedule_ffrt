@@ -18,7 +18,6 @@
 #include "backtrace_local.h"
 #endif
 #include "dfx/trace_record/ffrt_trace_record.h"
-#include "dfx/dfx_watchpoint.h"
 #include "dm/dependence_manager.h"
 #include "util/slab.h"
 #include "internal_inc/osal.h"
@@ -38,7 +37,7 @@ static inline const char* DependenceStr(Dependence d)
     return m[static_cast<uint64_t>(d)];
 }
 
-SCPUEUTask::SCPUEUTask(const task_attr_private *attr, CPUEUTask* parent, const uint64_t& id)
+SCPUEUTask::SCPUEUTask(const task_attr_private *attr, CPUEUTask *parent, const uint64_t &id)
     : CPUEUTask(attr, parent, id)
 {
 }
@@ -47,7 +46,7 @@ void SCPUEUTask::DecDepRef()
 {
     if (--dataRefCnt.submitDep == 0) {
         FFRT_LOGD("Undependency completed, enter ready queue, task[%llu], name[%s]", gid, label.c_str());
-        DfxWatchPoint::OnCoTaskFastPathWake(this);
+        FFRT_WAKE_TRACER(gid);
         Ready();
     }
 }
@@ -62,7 +61,7 @@ void SCPUEUTask::DecChildRef()
         return;
     }
     if (FFRT_UNLIKELY(parent->IsRoot())) {
-        RootTask* root = static_cast<RootTask *>(parent);
+        RootTask *root = static_cast<RootTask *>(parent);
         if (root->thread_exit) {
             lck.unlock();
             delete root;
@@ -84,7 +83,7 @@ void SCPUEUTask::DecChildRef()
     if (parent->GetBlockType() == BlockType::BLOCK_THREAD) {
         parent->waitCond_.notify_all();
     } else {
-        DfxWatchPoint::OnCoTaskFastPathWake(parent);
+        FFRT_WAKE_TRACER(parent->gid);
         parent->Ready();
     }
 }
@@ -109,7 +108,7 @@ void SCPUEUTask::DecWaitDataRef()
     if (taskBlockType == BlockType::BLOCK_THREAD) {
         waitCond_.notify_all();
     } else {
-        DfxWatchPoint::OnCoTaskFastPathWake(this);
+        FFRT_WAKE_TRACER(gid);
         Ready();
     }
 }

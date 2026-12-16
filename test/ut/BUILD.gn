@@ -57,7 +57,6 @@ ffrt_ut_base_sources = [
   "../../src/dfx/bbox/bbox.cpp",
   "../../src/dfx/bbox/fault_logger_fd_manager.cpp",
   "../../src/dfx/dump/dump.cpp",
-  "../../src/dfx/dfx_watchpoint.cpp",
   "../../src/dfx/log/ffrt_log.cpp",
   "../../src/dfx/sysevent/sysevent.cpp",
   "../../src/dfx/trace/ffrt_trace.cpp",

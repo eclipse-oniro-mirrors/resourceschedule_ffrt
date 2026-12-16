@@ -58,10 +58,9 @@ public:
 
     static void InsertBefore(LinkedList* cur, LinkedList* node) noexcept
     {
-        LinkedList* prev = cur->prev;
         node->next = cur;
-        node->prev = prev;
-        prev->next = node;
+        node->prev = cur->prev;
+        cur->prev->next = node;
         cur->prev = node;
     }
 

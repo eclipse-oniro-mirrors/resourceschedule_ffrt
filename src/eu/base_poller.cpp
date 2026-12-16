@@ -190,7 +190,7 @@ int BasePoller::ClearDelFdCache(int fd) noexcept
 {
     auto fdDelCacheIter = delFdCacheMap_.find(fd);
     if (fdDelCacheIter != delFdCacheMap_.end()) {
-        CoTask* task = fdDelCacheIter->second;
+        CoTask *task = fdDelCacheIter->second;
         ClearMaskWakeDataCacheWithFd(task, fd);
         delFdCacheMap_.erase(fdDelCacheIter);
     }

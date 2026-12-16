@@ -26,7 +26,7 @@
 #include "tm/scpu_task.h"
 #undef private
 #undef protected
-#include "../../common/util.h"
+#include "../common/util.h"
 #include "../../common.h"
 
 using namespace std;

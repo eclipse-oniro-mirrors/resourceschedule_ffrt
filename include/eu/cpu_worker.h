@@ -227,7 +227,6 @@ protected:
 #endif
 
 private:
-    friend class DfxWatchPoint;
 #ifdef FFRT_PTHREAD_ENABLE
     void SetThreadInitPri();
 #endif
@@ -236,13 +235,12 @@ private:
     void WorkerSetup();
     static void Dispatch(CPUWorker* worker);
     static void RunTask(TaskBase* task, CPUWorker* worker);
-    static bool RunSingleTask(int qos, CPUWorker* worker);
+    static bool RunSingleTask(int qos, CPUWorker *worker);
 #ifdef FFRT_SEND_EVENT
     int cacheQos; // cache int qos
     std::string cacheLabel; // cache string label
     uint64_t cacheFreq = 1000000; // cache cpu freq
     bool isBetaVersion;
-    uint64_t startExecuteTime_ = 0;
 #endif
     std::atomic_bool exited {false};
     std::atomic<pid_t> tid {-1};

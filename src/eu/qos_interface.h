@@ -160,7 +160,7 @@ enum QosCtrlCmdid {
 struct RtgEnableData {
     int enable;
     size_t len;
-    char* data;
+    char *data;
 };
 
 enum RtgSchedCmdid {
@@ -192,16 +192,16 @@ int FFRTEnableRtg(bool flag);
 int FFRTAuthEnable(unsigned int uid, unsigned int uaFlag, unsigned int status);
 int FFRTAuthPause(unsigned int uid);
 int FFRTAuthDelete(unsigned int uid);
-int FFRTAuthGet(unsigned int uid, unsigned int* uaFlag, unsigned int* status);
+int FFRTAuthGet(unsigned int uid, unsigned int *uaFlag, unsigned int *status);
 int FFRTAuthSwitch(unsigned int uid, unsigned int rtgFlag, unsigned int qosFlag, unsigned int status);
 int FFRTQosApply(unsigned int level);
 int FFRTQosApplyForOther(unsigned int level, int tid, int fd = -1);
 int FFRTQosLeave(void);
 int FFRTQosLeaveForOther(int tid);
-int FFRTQosGet(struct QosCtrlData& data);
-int FFRTQosGetForOther(int tid, struct QosCtrlData& data);
-int QosPolicy(struct QosPolicyDatas* policyDatas);
-int ThreadCtrl(int tid, struct ThreadAttrCtrl& ctrlDatas);
+int FFRTQosGet(struct QosCtrlData &data);
+int FFRTQosGetForOther(int tid, struct QosCtrlData &data);
+int QosPolicy(struct QosPolicyDatas *policyDatas);
+int ThreadCtrl(int tid, struct ThreadAttrCtrl &ctrlDatas);
 typedef int (*Func_affinity)(unsigned long affinity, int tid);
 void setFuncAffinity(Func_affinity func);
 Func_affinity getFuncAffinity(void);

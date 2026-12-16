@@ -532,6 +532,9 @@ static void (*g_cb)(void*) = Testfun;
 HWTEST_F(DfxTest, hitrace_test_normal, TestSize.Level1)
 {
 #ifdef FFRT_ENABLE_HITRACE_CHAIN
+    int HITRACE_FLAG_INCLUDE_ASYNC = 1 << 0;
+    const HiTraceIdStruct traceId = TraceChainAdapter::Instance().HiTraceChainBegin("ffrt_dfx_test",
+        HITRACE_FLAG_INCLUDE_ASYNC);
     ffrt_task_timeout_set_cb(MyCallback1);
     ffrt_task_timeout_set_threshold(1000);
     FFRT_LOGE("hitrace_test begin");
@@ -549,6 +552,7 @@ HWTEST_F(DfxTest, hitrace_test_normal, TestSize.Level1)
     auto t = testQueue->submit_h([] { stall_us(1100000); FFRT_LOGE("done");}, {});
     testQueue->wait(t);
     FFRT_LOGE("hitrace_test end");
+    TraceChainAdapter::Instance().HiTraceChainEnd(&traceId);
     EXPECT_EQ(x, 5);
 #endif
 }
@@ -556,6 +560,9 @@ HWTEST_F(DfxTest, hitrace_test_normal, TestSize.Level1)
 HWTEST_F(DfxTest, hitrace_test_poller, TestSize.Level1)
 {
 #ifdef FFRT_ENABLE_HITRACE_CHAIN
+    int HITRACE_FLAG_INCLUDE_ASYNC = 1 << 0;
+    const HiTraceIdStruct traceId = TraceChainAdapter::Instance().HiTraceChainBegin("ffrt_dfx_test",
+        HITRACE_FLAG_INCLUDE_ASYNC);
     LoopPoller poller;
     // 1.组装timeMap_
     static int result0 = 0;
@@ -585,6 +592,7 @@ HWTEST_F(DfxTest, hitrace_test_poller, TestSize.Level1)
     int m = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
     // 预计等待时间为100，可能有几毫秒的误差
     EXPECT_EQ(true, m >= timeout4 && m < timeout3);
+    TraceChainAdapter::Instance().HiTraceChainEnd(&traceId);
 #endif
 }
 

@@ -34,7 +34,7 @@ public:
         return Instance_().cb_();
     }
 
-    static void RegistInsCb(typename SingleInsCB<T>::Instance&& cb)
+    static void RegistInsCb(typename SingleInsCB<T>::Instance &&cb)
     {
         Instance_().cb_ = std::move(cb);
     }

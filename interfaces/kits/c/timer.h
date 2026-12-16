@@ -78,29 +78,5 @@ FFRT_C_API ffrt_timer_t ffrt_timer_start(ffrt_qos_t qos, uint64_t timeout, void*
  */
 FFRT_C_API int ffrt_timer_stop(ffrt_qos_t qos, ffrt_timer_t handle);
 
-/**
- * @brief Stops a timer asynchronously on an FFRT worker.
- *
- * This is a non-blocking interface. If the callback associated with `handle` is currently running,
- * the `cleanCb` will be invoked after the running callback completes; otherwise `cleanCb` is invoked
- * as soon as the timer data is removed. Unlike {@link ffrt_timer_stop}, this function is safe to call
- * inside the timer callback, e.g. to stop a repeat timer from within its own callback.
- *
- * Constraints:
- * - The `handle` must originate from a previous {@link ffrt_timer_start} call.
- * - The same `handle` must not be passed to `ffrt_timer_stop_async` more than once.
- * - Do not call `ffrt_timer_stop_async` on a handle from within that handle's `cleanCb`.
- *
- * @param handle Indicates the target timer handle returned by {@link ffrt_timer_start}.
- * @param cleanCb Indicates the cleanup callback which will be executed after the timer is stopped.
- * @param data Indicates user data used in cleanCb.
- * @return `0` if success;
- *         `-1` otherwise.
- * @see ffrt_timer_start
- * @see ffrt_timer_stop
- * @since 26.1.0
- */
-FFRT_C_API int ffrt_timer_stop_async(ffrt_timer_t handle, ffrt_timer_cb cleanCb, void* data);
-
 #endif // FFRT_API_C_TIMER_H
 /** @} */

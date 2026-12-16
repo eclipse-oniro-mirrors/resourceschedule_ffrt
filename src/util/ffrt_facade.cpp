@@ -21,13 +21,10 @@
 #include "sched/execute_ctx.h"
 #include "tm/io_task.h"
 #include "tm/queue_task.h"
-#include "queue/queue_handler.h"
 #include "tm/uv_task.h"
 #include "util/slab.h"
 #include "util/white_list.h"
 #include "util/func_manager.h"
-#include "property_util.h"
-
 
 namespace {
 constexpr int PROCESS_NAME_BUFFER_LENGTH = 1024;
@@ -71,6 +68,11 @@ bool GetBetaVersionFlag()
     return g_betaVersionFlag;
 }
 
+void SetBetaVersionFlag()
+{
+    g_betaVersionFlag.store(true);
+}
+
 class ProcessExitManager {
 public:
     static ProcessExitManager& Instance()
@@ -88,7 +90,6 @@ private:
     ~ProcessExitManager()
     {
         FFRT_LOGW("ProcessExitManager destruction enter");
-        QueueHandler::WaitPendingAsyncQueueDestroy();
         LockExitMtx();
         SetExitFlag();
     }
@@ -100,27 +101,8 @@ FFRTFacade& FFRTFacade::LazyInstance()
     return ins;
 }
 
-FFRT_INLINE
-bool FFRTFacade::IsBeta()
-{
-    LibbegetutilAdapter adapter; // local scope
-    constexpr int retValueLen = 32;
-    char retValueVersion[retValueLen] = {0};
-    char retValueStage[retValueLen] = {0};
-    if (adapter.GetParameter != nullptr) {
-        int retVersion = adapter.GetParameter("const.logsystem.versiontype", "false", retValueVersion, retValueLen);
-        int retStage = adapter.GetParameter("const.product.dfx.fans.stage", "false", retValueStage, retValueLen);
-        bool resultVersion = retVersion > 0 ? strcmp(retValueVersion, "commercial") != 0 : true;
-        bool resultStage = retStage > 0 ? strcmp(retValueStage, "1") == 0 : false;
-        // (const.logsystem.versiontype为commercial) && (const.product.dfx.fans.stage不为1)才返回false
-        return resultVersion || resultStage;
-    }
-    return true;
-}
-
 FFRTFacade::FFRTFacade()
 {
-    g_betaVersionFlag.store(IsBeta()); // beta/commercial version
 // control construct sequences of singletons
 #ifdef FFRT_OH_TRACE_ENABLE
     gTraceAdapter = TraceAdapter::Instance();

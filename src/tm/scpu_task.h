@@ -21,7 +21,7 @@
 namespace ffrt {
 class SCPUEUTask : public CPUEUTask {
 public:
-    SCPUEUTask(const task_attr_private *attr, CPUEUTask* parent, const uint64_t& id);
+    SCPUEUTask(const task_attr_private *attr, CPUEUTask *parent, const uint64_t &id);
     std::unordered_set<VersionCtx*> ins;
     std::unordered_set<VersionCtx*> outs;
 
@@ -87,7 +87,7 @@ public:
         return root;
     }
 private:
-    RootTask* root = nullptr;
+    RootTask *root = nullptr;
 };
 } /* namespace ffrt */
 #endif

@@ -181,9 +181,9 @@ protected:
     }
 };
 
-void* thd_func(void* arg)
+void* thd_func(void *arg)
 {
-    int* counter = (int *)arg;
+    int *counter = (int *)arg;
     (*counter)++;
     return arg;
 }

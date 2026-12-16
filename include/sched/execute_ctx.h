@@ -67,7 +67,7 @@ class CoTask;
 struct WaitEntry {
     WaitEntry() : prev(this), next(this), task(nullptr), wtType(SharedMutexWaitType::NORMAL) {
     }
-    explicit WaitEntry(TaskBase* task) : prev(nullptr), next(nullptr), task(task),
+    explicit WaitEntry(TaskBase *task) : prev(nullptr), next(nullptr), task(task),
         wtType(SharedMutexWaitType::NORMAL) {
     }
     LinkedList node;

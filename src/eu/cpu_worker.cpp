@@ -22,7 +22,6 @@
 #include "tm/queue_task.h"
 #include "eu/execute_unit.h"
 #include "dfx/sysevent/sysevent.h"
-#include "dfx/dfx_watchpoint.h"
 #ifdef FFRT_WORKERS_DYNAMIC_SCALING
 #include "eu/blockaware.h"
 #endif
@@ -163,6 +162,15 @@ void* CPUWorker::WrapDispatch(void* worker)
 void CPUWorker::RunTask(TaskBase* task, CPUWorker* worker)
 {
     bool isNotUv = task->type == ffrt_normal_task || task->type == ffrt_queue_task;
+#ifdef FFRT_SEND_EVENT
+    uint64_t startExecuteTime = 0;
+    if (worker->isBetaVersion) {
+        startExecuteTime = TimeStamp();
+        if (likely(isNotUv)) {
+            worker->cacheLabel = task->GetLabel();
+        }
+    }
+#endif
     worker->curTask.store(task, std::memory_order_relaxed);
     worker->curTaskType_.store(task->type, std::memory_order_relaxed);
 #ifdef WORKER_CACHE_TASKNAMEID
@@ -172,12 +180,16 @@ void CPUWorker::RunTask(TaskBase* task, CPUWorker* worker)
     }
 #endif
 
-    DfxWatchPoint::BeforeWorkerExecuteTask(worker, task);
     ExecuteTask(task);
-    DfxWatchPoint::AfterWorkerExecuteTask(worker, isNotUv);
 
     worker->curTask.store(nullptr, std::memory_order_relaxed);
     worker->curTaskType_.store(ffrt_invalid_task, std::memory_order_relaxed);
+#ifdef FFRT_SEND_EVENT
+    if (worker->isBetaVersion) {
+        uint64_t execDur = ((TimeStamp() - startExecuteTime) / worker->cacheFreq);
+        TaskBlockInfoReport(execDur, isNotUv ? worker->cacheLabel : "uv_task", worker->cacheQos, worker->cacheFreq);
+    }
+#endif
 }
 
 void CPUWorker::Dispatch(CPUWorker* worker)
@@ -212,9 +224,9 @@ void CPUWorker::Dispatch(CPUWorker* worker)
     eu.WorkerRetired(worker);
 }
 
-bool CPUWorker::RunSingleTask(int qos, CPUWorker* worker)
+bool CPUWorker::RunSingleTask(int qos, CPUWorker *worker)
 {
-    TaskBase* task = FFRTFacade::GetScheduler().PopTask(qos);
+    TaskBase *task = FFRTFacade::GetScheduler().PopTask(qos);
     if (task) {
         RunTask(task, worker);
         return true;

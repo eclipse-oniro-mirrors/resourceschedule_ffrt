@@ -56,6 +56,12 @@ __attribute__((constructor)) static void ffrt_init()
     CoEnvCreate();
     RegistCommonTaskFactory();
 
+#ifdef FFRT_SEND_EVENT
+    if (ffrt::IsBeta()) {
+        ffrt::SetBetaVersionFlag();
+    }
+#endif
+
     ffrt::RegisterTaskFactoryCallbacks<ffrt::CPUEUTask, ffrt::SCPUEUTask>();
     ffrt::SchedulerFactory::RegistCb(
         [] () -> ffrt::TaskScheduler* { return new ffrt::STaskScheduler(); },

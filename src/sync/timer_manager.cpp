@@ -100,23 +100,20 @@ void TimerManager::InitWorkQueAndCb(int qos)
             timerMapValue->state = TimerState::EXECUTING;
             if (timerMapValue->cb != nullptr) {
                 timerLock.unlock();
-                DfxWatchPoint::BeforeAsyncCbExecute(&timerMapValue->traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+                if (timerMapValue->traceId.valid == HITRACE_ID_VALID) {
+                    TraceChainAdapter::Instance().HiTraceChainRestoreId(&timerMapValue->traceId);
+                }
+#endif
                 timerMapValue->cb(timerMapValue->data);
-                DfxWatchPoint::AfterAsyncCbExecute(&timerMapValue->traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+                if (timerMapValue->traceId.valid == HITRACE_ID_VALID) {
+                    TraceChainAdapter::Instance().HiTraceChainClearId();
+                }
+#endif
                 timerLock.lock();
             }
             timerMapValue->state = TimerState::EXECUTED;
-
-            if (timerMapValue->cancelled) {
-                // Async-stopped while EXECUTING: skip re-registration and dispatch cleanCb after
-                // the callback has completed. Capture cleanCb/cleanData under the lock, then run
-                // outside the lock to avoid re-entrancy on timerMutex_.
-                ffrt_timer_cb cleanCb = timerMapValue->cleanCb;
-                void* cleanData = timerMapValue->cleanData;
-                timerLock.unlock();
-                SubmitCleanCb(cleanCb, cleanData);
-                return;
-            }
 
             if (timerMapValue->repeat) {
                 // re-register timer data
@@ -181,16 +178,6 @@ void TimerManager::RegisterTimerImpl(std::shared_ptr<TimerData> data)
     }
 }
 
-void TimerManager::SubmitCleanCb(ffrt_timer_cb cleanCb, void* data)
-{
-    if (cleanCb == nullptr) {
-        return;
-    }
-    ffrt::submit([cleanCb, data] {
-        cleanCb(data);
-    });
-}
-
 int TimerManager::UnregisterTimer(ffrt_timer_t handle) noexcept
 {
     std::unique_lock timerLock(timerMutex_);
@@ -225,47 +212,6 @@ int TimerManager::UnregisterTimer(ffrt_timer_t handle) noexcept
             }
         }
         // executed, delete timer data
-        timerMap_.erase(it);
-        return 0;
-    }
-    // timer already erased
-    return 0;
-}
-
-int TimerManager::UnregisterTimerAsync(ffrt_timer_t handle, ffrt_timer_cb cleanCb, void* data) noexcept
-{
-    std::unique_lock timerLock(timerMutex_);
-    if (teardown) {
-        return -1;
-    }
-
-    if (handle > timerHandle_ || handle <= -1) { // invalid handle
-        return -1;
-    }
-
-    auto it = timerMap_.find(handle);
-    if (it == timerMap_.end()) {
-        timerLock.unlock();
-        SubmitCleanCb(cleanCb, data);
-        return 0;
-    }
-
-    if (it->second->state == TimerState::NOT_EXECUTED || it->second->state == TimerState::EXECUTED) {
-        // timer not executed or already executed: erase now and dispatch cleanCb immediately.
-        // No callback is running, so cleanCb is safe to run right away.
-        timerMap_.erase(it);
-        // run cleanCb outside the lock to avoid re-entrancy deadlock on timerMutex_
-        timerLock.unlock();
-        SubmitCleanCb(cleanCb, data);
-        return 0;
-    } else if (it->second->state == TimerState::EXECUTING) {
-        // timer executing: mark cancelled and stash cleanCb/cleanData; the worker will dispatch
-        // cleanCb after the running callback completes (under timerMutex_). This guarantees
-        // cleanCb never runs concurrently with the timer callback, with no spin-wait task.
-        auto timerMapValue = it->second;
-        timerMapValue->cancelled = true;
-        timerMapValue->cleanCb = cleanCb;
-        timerMapValue->cleanData = data;
         timerMap_.erase(it);
         return 0;
     }

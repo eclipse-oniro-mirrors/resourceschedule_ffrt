@@ -14,12 +14,19 @@
  */
 
 #include "sdependence_manager.h"
-#include "dfx/dfx_watchpoint.h"
+#include "dfx/trace_record/ffrt_trace_record.h"
 #include "dfx/trace/ffrt_trace.h"
 #include "util/worker_monitor.h"
 #include "util/ffrt_facade.h"
 #include "util/slab.h"
 #include "core/entity.h"
+#ifdef FFRT_ASYNC_STACKTRACE
+#include "dfx/async_stack/ffrt_async_stack.h"
+#endif
+
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+#include "dfx/trace/ffrt_trace_chain.h"
+#endif
 
 namespace ffrt {
 inline CPUEUTask* Root()
@@ -58,8 +65,8 @@ void SDependenceManager::RemoveRepeatedDeps(std::vector<CPUEUTask*>& in_handles,
     }
 }
 
-bool SDependenceManager::onSubmit(bool has_handle, ffrt_task_handle_t& handle, ffrt_function_header_t* f,
-    const ffrt_deps_t* ins, const ffrt_deps_t* outs, const task_attr_private *attr, [[maybe_unused]] bool isNeedRetry)
+bool SDependenceManager::onSubmit(bool has_handle, ffrt_task_handle_t &handle, ffrt_function_header_t *f,
+    const ffrt_deps_t *ins, const ffrt_deps_t *outs, const task_attr_private *attr, [[maybe_unused]] bool isNeedRetry)
 {
     FFRT_PERF_TRACE_SCOPED_BY_GROUP(DM, SDM_onSubmit, DEFAULT_CONFIG);
     // 0 check outs handle
@@ -82,10 +89,19 @@ bool SDependenceManager::onSubmit(bool has_handle, ffrt_task_handle_t& handle, f
             static_cast<size_t>(reinterpret_cast<uintptr_t>(f)) - OFFSETOF(SCPUEUTask, func_storage)));
         new (task)SCPUEUTask(attr, parent, ++parent->childNum);
     }
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+    if (TraceChainAdapter::Instance().HiTraceChainGetId().valid == HITRACE_ID_VALID) {
+        task->traceId_ = TraceChainAdapter::Instance().HiTraceChainCreateSpan();
+    }
+#endif
+    FFRT_SUBMIT_MARKER(task->gid);
+#ifdef FFRT_ASYNC_STACKTRACE
+    {
+        task->stackId = FFRTCollectAsyncStack(ASYNC_TYPE_FFRT_POOL);
+    }
+#endif
     QoS qos = (attr == nullptr ? QoS() : QoS(attr->qos_));
     task->SetQos(qos);
-    task->fromTid = ExecuteCtx::Cur()->tid;
-    DfxWatchPoint::OnNormalTaskSubmit(task, attr);
     task->Prepare();
 
     std::vector<CPUEUTask*> inHandles;
@@ -93,6 +109,14 @@ bool SDependenceManager::onSubmit(bool has_handle, ffrt_task_handle_t& handle, f
     std::vector<const void*> outsNoDup;
     RemoveRepeatedDeps(inHandles, ins, outs, insNoDup, outsNoDup);
     task->SetInHandles(inHandles);
+
+#ifdef FFRT_OH_WATCHDOG_ENABLE
+    if (attr != nullptr && attr->timeout_ != 0) {
+        task->isWatchdogEnable = true;
+        AddTaskToWatchdog(task->gid);
+        SendTimeoutWatchdog(task->gid, attr->timeout_, attr->delay_, attr->timeoutCb_);
+    }
+#endif
     if (has_handle) {
         task->IncDeleteRef();
         handle = static_cast<ffrt_task_handle_t>(task);
@@ -126,7 +150,7 @@ bool SDependenceManager::onSubmit(bool has_handle, ffrt_task_handle_t& handle, f
             }
         }
         if (task->dataRefCnt.submitDep != 0) {
-            DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_SUBMIT_DEPENDENCY>(task->gid);
+            FFRT_BLOCK_TRACER(task->gid, dep);
             FFRT_TRACE_END();
             return true;
         }
@@ -162,7 +186,7 @@ void SDependenceManager::onWait()
         sTask->MultiDependenceAdd(Dependence::CALL_DEPENDENCE);
         return true;
     };
-    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_WAIT_CHILD>(task->gid);
+    FFRT_BLOCK_TRACER(task->gid, chd);
     CoWait(childDepFun);
 }
 
@@ -220,7 +244,7 @@ void SDependenceManager::onWait(const ffrt_deps_t* deps)
         sTask->MultiDependenceAdd(Dependence::DATA_DEPENDENCE);
         return true;
     };
-    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_WAIT_DATA>(task->gid);
+    FFRT_BLOCK_TRACER(task->gid, dat);
     CoWait(pendDataDepFun);
 }
 
@@ -228,6 +252,8 @@ void SDependenceManager::onTaskDone(CPUEUTask* task)
 {
     FFRT_PERF_TRACE_SCOPED_BY_GROUP(DM, SDM_onTaskDone, DEFAULT_CONFIG);
     auto sTask = static_cast<SCPUEUTask*>(task);
+    FFRTTraceRecord::TaskDone<ffrt_normal_task>(task->GetQos());
+    FFRTTraceRecord::TaskDone<ffrt_normal_task>(task->GetQos(),  task);
     FFRT_TRACE_SCOPE(1, ontaskDone);
     if (!(sTask->ins.empty() && sTask->outs.empty())) {
         std::lock_guard<decltype(criticalMutex_)> lg(criticalMutex_);

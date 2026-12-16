@@ -66,7 +66,7 @@ int Loop::GetQueueType()
     return handler_->GetQueue()->GetQueueType();
 }
 
-int Loop::EpollCtl(int op, int fd, uint32_t events, void* data, ffrt_poller_cb cb)
+int Loop::EpollCtl(int op, int fd, uint32_t events, void *data, ffrt_poller_cb cb)
 {
     if (op == EPOLL_CTL_ADD) {
         if (this->GetQueueType() == ffrt_queue_eventhandler_interactive) {

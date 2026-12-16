@@ -60,7 +60,7 @@ void co2_restore_context(ffrt_fiber_t* ctx);
 
 static inline void co2_switch_context(ffrt_fiber_t* from, ffrt_fiber_t* to)
 {
-    if (__builtin_expect(!!(co2_save_context(from) == 0), 1)) {
+    if (co2_save_context(from) == 0) {
         #ifdef TSAN_MODE
             /* save current fiber to the source fiber */
             if (from->tsanFiber == nullptr) {

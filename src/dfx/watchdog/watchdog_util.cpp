@@ -33,25 +33,6 @@ namespace ffrt {
     static std::unordered_set<uint64_t> taskStatusSet;
     static std::mutex lock;
 
-    static void RunTimeOutCallback(uint64_t gid, uint64_t timeout, ffrt_function_header_t* timeoutCb)
-    {
-#ifdef FFRT_OH_WATCHDOG_ENABLE
-        std::stringstream ss;
-        ss << "parallel task gid=" << gid << " execution time exceeds " << timeout << " ms";
-        std::string msg = ss.str();
-        FFRT_LOGE("%s", msg.c_str());
-
-        if (timeoutCb != nullptr) {
-            CPUEUTask* cbTask = GetCPUTaskByFuncStorageOffset(timeoutCb);
-            cbTask->IncDeleteRef();
-            FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([timeoutCb, cbTask] {
-                timeoutCb->exec(timeoutCb);
-                cbTask->DecDeleteRef();
-                }, "WatchdogTimeoutCb");
-        }
-#endif
-    }
-
     void AddTaskToWatchdog(uint64_t gid)
     {
         std::lock_guard<decltype(lock)> l(lock);
@@ -100,5 +81,24 @@ namespace ffrt {
         }
 #endif
         return true;
+    }
+
+    void RunTimeOutCallback(uint64_t gid, uint64_t timeout, ffrt_function_header_t* timeoutCb)
+    {
+#ifdef FFRT_OH_WATCHDOG_ENABLE
+        std::stringstream ss;
+        ss << "parallel task gid=" << gid << " execution time exceeds " << timeout << " ms";
+        std::string msg = ss.str();
+        FFRT_LOGE("%s", msg.c_str());
+
+        if (timeoutCb != nullptr) {
+            CPUEUTask* cbTask = GetCPUTaskByFuncStorageOffset(timeoutCb);
+            cbTask->IncDeleteRef();
+            FFRTFacade::GetDelayedWorker().SubmitAsyncTask([timeoutCb, cbTask] {
+                timeoutCb->exec(timeoutCb);
+                cbTask->DecDeleteRef();
+            });
+        }
+#endif
     }
 }

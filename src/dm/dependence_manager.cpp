@@ -27,14 +27,14 @@ DependenceManager& DependenceManager::Instance()
     return SingletonRegister<DependenceManager>::Instance();
 }
 
-void DependenceManager::RegistInsCb(SingleInsCB<DependenceManager>::Instance&& cb)
+void DependenceManager::RegistInsCb(SingleInsCB<DependenceManager>::Instance &&cb)
 {
     SingletonRegister<DependenceManager>::RegistInsCb(std::move(cb));
 }
 
 int DependenceManager::onSkip(ffrt_task_handle_t handle)
 {
-    ffrt::CPUEUTask* task = static_cast<ffrt::CPUEUTask*>(handle);
+    ffrt::CPUEUTask *task = static_cast<ffrt::CPUEUTask*>(handle);
     if (task->type == ffrt_queue_task) {
         FFRT_LOGE("use ffrt::queue::cancel instead of ffrt::skip for canceling queue task");
         return ffrt_error;

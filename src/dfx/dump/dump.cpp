@@ -34,7 +34,7 @@ namespace {
 ffrt::HiTraceIdStruct traceid;
 ffrt_task_timeout_cb timeoutCb = nullptr;
 
-void HitraceChainCbWrap(uint64_t gid, const char* msg, uint32_t size)
+void HitraceChainCbWrap(uint64_t gid, const char *msg, uint32_t size)
 {
 #ifdef FFRT_ENABLE_HITRACE_CHAIN
     if (traceid.valid == ffrt::HITRACE_ID_VALID) {
@@ -125,7 +125,7 @@ extern "C" {
 #endif //__cplusplus
 
 API_ATTRIBUTE((visibility("default")))
-int dump_info_all(char* buf, uint32_t len)
+int dump_info_all(char *buf, uint32_t len)
 {
     FFRT_COND_RETURN_ERROR(buf == nullptr || len < 1, -1, "buf is nullptr or len is less than 1, len %u", len);
 #ifdef FFRT_CO_BACKTRACE_OH_ENABLE
@@ -154,7 +154,7 @@ int dump_info_all(char* buf, uint32_t len)
 }
 
 API_ATTRIBUTE((visibility("default")))
-int ffrt_dump(ffrt_dump_cmd_t cmd, char* buf, uint32_t len)
+int ffrt_dump(ffrt_dump_cmd_t cmd, char *buf, uint32_t len)
 {
     FFRT_COND_RETURN_ERROR(buf == nullptr || len < 1, -1, "buf is nullptr or len is less than 1, len %u", len);
     switch (cmd) {

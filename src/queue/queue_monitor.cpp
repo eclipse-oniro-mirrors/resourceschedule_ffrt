@@ -167,12 +167,12 @@ void QueueMonitor::CheckTimeout(uint64_t& nextTaskStart)
 void QueueMonitor::ReportEventTimeout(uint64_t curGid, const std::string& msg)
 {
     if (ffrt_task_timeout_get_cb()) {
-        FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([curGid, msg] {
+        FFRTFacade::GetDelayedWorker().SubmitAsyncTask([curGid, msg] {
             ffrt_task_timeout_cb func = ffrt_task_timeout_get_cb();
             if (func) {
                 func(curGid, msg.c_str(), msg.size());
             }
-            }, "TaskTimeoutCb");
+            }, {}, {}, task_attr().qos(qos_background).name("TaskTimeoutCb"));
     }
 }
 

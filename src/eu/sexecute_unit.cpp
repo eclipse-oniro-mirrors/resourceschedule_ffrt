@@ -284,6 +284,7 @@ void SExecuteUnit::PokeImpl(const QoS& qos, uint32_t taskCount, TaskNotifyType n
         WakeupWorkers(qos);
     } else if ((runningNum < workerCtrl.maxConcurrency) && (totalNum < workerCtrl.hardLimit)) {
         workerCtrl.WorkerCreate();
+        FFRTTraceRecord::WorkRecord(qos(), workerCtrl.executingNum);
         statusLock.unlock();
         if (!IncWorker(qos)) {
             workerCtrl.RollBackCreate();
@@ -312,6 +313,7 @@ void SExecuteUnit::ExecuteEscape(int qos)
         if (IsEscapeEnable()) {
             workerCtrl.WorkerCreate();
             executingNum++;
+            FFRTTraceRecord::WorkRecord(qos, executingNum);
             auto curTime = std::chrono::steady_clock::now();
             if (!isEscapeStageOne(executingNum) ||
                 (curTime - workerCtrl.escapeReportTime) > std::chrono::seconds(1)) {

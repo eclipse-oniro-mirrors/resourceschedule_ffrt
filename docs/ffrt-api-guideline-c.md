@@ -2365,34 +2365,6 @@ FFRT_C_API int ffrt_timer_stop(ffrt_qos_t qos, ffrt_timer_t handle);
 - 取消一个定时器，和`ffrt_timer_start`配对使用。
 - 为阻塞接口，请避免在回调函数callback内使用，防止死锁或同步问题，当传入的handle对应的callback正在执行时，该函数会等待callback完成后再继续执行。
 
-##### ffrt_timer_stop_async
-
-声明
-
-```c
-FFRT_C_API int ffrt_timer_stop_async(ffrt_timer_t handle, ffrt_timer_cb cleanCb, void* data);
-```
-
-参数
-
-- `handle`：定时器句柄。
-- `cleanCb`：定时器停止后的清理回调函数。
-- `data`：`cleanCb`的输入参数。
-
-返回值
-
-- 0表示成功，-1表示失败。
-
-描述
-
-- 异步取消一个定时器，和`ffrt_timer_start`配对使用。
-- 为非阻塞接口，与`ffrt_timer_stop`不同，允许在定时器自身的回调函数中调用，例如在循环定时器的回调中停止自身。当传入的handle对应的callback正在执行时，`cleanCb`会在callback执行完成后被调用；否则`cleanCb`会在定时器数据被移除后尽快被调用。
-
-约束限制
-- `handle` 必须来自先前的 `ffrt_timer_start` 调用；
-- 同一 `handle` 不可重复调用 `ffrt_timer_stop_async`；
-- 不可在某个 `handle` 的 `cleanCb` 内对该 `handle` 再次调用 `ffrt_timer_stop_async`（禁止同 handle 重入）。
-
 #### 样例
 
 - 样例1：使用单次定时器：
@@ -2449,42 +2421,6 @@ FFRT_C_API int ffrt_timer_stop_async(ffrt_timer_t handle, ffrt_timer_cb cleanCb,
         // 取消循环定时器
         ffrt_timer_stop(ffrt_qos_default, handle);
         printf("data: %d\n", x); // x的值变成2
-        return 0;
-    }
-    ```
-- 样例3：在定时器回调中异步停止自身并执行清理回调（循环3次后停止）：
-
-    ```c
-    #include <stdio.h>
-    #include <string.h>
-    #include <unistd.h>
-    #include "ffrt/timer.h"
-
-    typedef struct {
-        ffrt_timer_t handle; // 保存定时器句柄，供回调中停止自身使用
-        int count;           // 已执行次数
-    } timer_ctx_t;
-
-    static void test_fun(void *data)
-    {
-        timer_ctx_t *ctx = (timer_ctx_t *)data;
-        ctx->count += 1;
-        printf("timer executed, count: %d\n", ctx->count);
-        if (ctx->count == 3) {
-            // 在循环定时器自身的回调中异步停止自己，不会阻塞当前回调；
-            // clean_fun 会在本次回调执行完成后被调用
-            ffrt_timer_stop_async(ctx->handle, clean_fun, ctx);
-        }
-    }
-
-    int main()
-    {
-        static timer_ctx_t ctx;
-        memset(&ctx, 0, sizeof(ctx));
-        // 启动循环定时器，每间隔200ms执行回调函数
-        ctx.handle = ffrt_timer_start(ffrt_qos_default, 200, &ctx, test_fun, true);
-        // 模拟后续业务逻辑
-        usleep(1000000);
         return 0;
     }
     ```

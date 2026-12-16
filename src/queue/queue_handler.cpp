@@ -15,11 +15,10 @@
 
 #include "queue/queue_handler.h"
 #include <sstream>
-#include "queue/queue_attr_private.h"
 #include "concurrent_queue.h"
 #include "eventhandler_adapter_queue.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/dfx_watchpoint.h"
+#include "dfx/trace_record/ffrt_trace_record.h"
 #include "dfx/sysevent/sysevent.h"
 #include "util/event_handler_adapter.h"
 #include "util/ffrt_facade.h"
@@ -28,6 +27,9 @@
 #include "tm/queue_task.h"
 #include "sched/scheduler.h"
 
+#ifdef FFRT_ASYNC_STACKTRACE
+#include "dfx/async_stack/ffrt_async_stack.h"
+#endif
 namespace {
 constexpr uint32_t TASK_DONE_WAIT_UNIT = 10;
 constexpr uint64_t SCHED_TIME_ACC_ERROR_US = 5000; // 5ms
@@ -38,34 +40,6 @@ constexpr uint64_t ALLOW_ACC_ERROR_US = 10 * 1000; // 10ms
 }
 
 namespace ffrt {
-std::mutex QueueHandler::pendingDestroyMtx_;
-std::condition_variable QueueHandler::pendingDestroyCv_;
-int QueueHandler::pendingDestroyCnt_ = 0;
-
-void QueueHandler::IncPendingAsyncQueueDestroy()
-{
-    std::lock_guard lock(pendingDestroyMtx_);
-    ++pendingDestroyCnt_;
-}
-
-void QueueHandler::DecPendingAsyncQueueDestroy()
-{
-    std::lock_guard lock(pendingDestroyMtx_);
-    if (--pendingDestroyCnt_ == 0) {
-        pendingDestroyCv_.notify_all();
-    }
-}
-
-void QueueHandler::WaitPendingAsyncQueueDestroy()
-{
-    constexpr int WAIT_TIMEOUT_SEC = 5;   // 兜底超时，避免异常场景卡死退出
-    std::unique_lock lock(pendingDestroyMtx_);
-    if (!pendingDestroyCv_.wait_for(lock, std::chrono::seconds(WAIT_TIMEOUT_SEC),
-        [] { return pendingDestroyCnt_ == 0; })) {
-        FFRT_LOGW("wait pending async queue destroy timeout, cnt=%d", pendingDestroyCnt_);
-    }
-}
-
 QueueHandler::QueueHandler(const char* name, const ffrt_queue_attr_t* attr, const int type)
 {
     // parse queue attribute
@@ -75,7 +49,6 @@ QueueHandler::QueueHandler(const char* name, const ffrt_queue_attr_t* attr, cons
         timeoutCb_ = ffrt_queue_attr_get_callback(attr);
         maxConcurrency_ = ffrt_queue_attr_get_max_concurrency(attr);
         threadMode_ = ffrt_queue_attr_get_thread_mode(attr);
-        isOvercommitQueue_ = (reinterpret_cast<const ffrt::queue_attr_private*>(attr))->overcommit_;
     }
 
     // callback reference counting is to ensure life cycle
@@ -92,9 +65,7 @@ QueueHandler::QueueHandler(const char* name, const ffrt_queue_attr_t* attr, cons
     queueType_ = type;
     FFRT_COND_DO_ERR((queue_ == nullptr), return, "[queueId=%u] constructed failed", GetQueueId());
 
-    if (!isOvercommitQueue_) {
-        FFRTFacade::GetQueueMonitor().RegisterQueue(this);
-    }
+    FFRTFacade::GetQueueMonitor().RegisterQueue(this);
     FFRT_LOGD("Ctor %s, qos %d", queue_->GetQueueName().c_str(), qos_);
 }
 
@@ -104,9 +75,7 @@ QueueHandler::~QueueHandler()
     FFRT_LOGD("destruct %s enter", queue_->GetQueueName().c_str());
     // clear tasks in queue
     CancelAndWait();
-    if (!isOvercommitQueue_) {
-        FFRTFacade::GetQueueMonitor().DeregisterQueue(this);
-    }
+    FFRTFacade::GetQueueMonitor().DeregisterQueue(this);
 
     // release callback resource
     if (timeout_ > 0) {
@@ -179,11 +148,19 @@ void QueueHandler::Submit(QueueTask* task)
 
     uint64_t gid = task->gid;
     task->Prepare();
-    task->fromTid = ExecuteCtx::Cur()->tid;
-    DfxWatchPoint::OnQueueTaskSubmit(task);
 
     trafficRecord_.SubmitTraffic(this);
 
+#if (FFRT_TRACE_RECORD_LEVEL < FFRT_TRACE_RECORD_LEVEL_1)
+    if (queueType_ == ffrt_queue_eventhandler_adapter) {
+        task->fromTid = ExecuteCtx::Cur()->tid;
+    }
+#endif
+#ifdef FFRT_ASYNC_STACKTRACE
+    {
+        task->stackId = FFRTCollectAsyncStack(ASYNC_TYPE_FFRT_QUEUE);
+    }
+#endif
     // work after that schedule timeout is set for queue
     if (task->GetSchedTimeout() > 0) {
         AddSchedDeadline(task);
@@ -341,6 +318,11 @@ void QueueHandler::Dispatch(QueueTask* inTask)
     QueueTask* nextTask = nullptr;
     auto executingTid = inTask->executingTid.load();
     for (QueueTask* task = inTask; task != nullptr; task = nextTask) {
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+        if (task->traceId_.valid == HITRACE_ID_VALID) {
+            TraceChainAdapter::Instance().HiTraceChainRestoreId(&task->traceId_);
+        }
+#endif
         // dfx watchdog
         SetTimeoutMonitor(task);
         SetCurTask(task);
@@ -352,13 +334,17 @@ void QueueHandler::Dispatch(QueueTask* inTask)
         }
 
         // run user task
-        DfxWatchPoint::BeforeQueueTaskExecute(task);
         task->SetStatus<TaskStatus::EXECUTING>();
         FFRT_LOGD("run task [gid=%llu], queueId=%u", task->gid, GetQueueId());
         auto f = reinterpret_cast<ffrt_function_header_t*>(task->func_storage);
+        FFRTTraceRecord::TaskExecute(&(task->executeTime));
         if (task->GetSchedTimeout() > 0) {
             RemoveSchedDeadline(task);
         }
+
+#ifdef FFRT_ASYNC_STACKTRACE
+        FFRTSetStackId(task->stackId);
+#endif
 
         if (queueType_ == ffrt_queue_eventhandler_adapter) {
             uint64_t triggerTime = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
@@ -375,7 +361,11 @@ void QueueHandler::Dispatch(QueueTask* inTask)
             task->SetStatus<TaskStatus::FINISH>();
         }
 
-        DfxWatchPoint::AfterQueueTaskExecute(task);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+        if (task->traceId_.valid == HITRACE_ID_VALID) {
+            TraceChainAdapter::Instance().HiTraceChainClearId();
+        }
+#endif
         task->Finish();
         RemoveTimeoutMonitor(task);
 
@@ -510,10 +500,10 @@ void QueueHandler::RunTimeOutCallback(QueueTask* task)
     if (timeoutCb_ != nullptr) {
         QueueTask* cbTask = GetQueueTaskByFuncStorageOffset(timeoutCb_);
         cbTask->IncDeleteRef();
-        FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([timeoutCb = timeoutCb_, cbTask] {
+        FFRTFacade::GetDelayedWorker().SubmitAsyncTask([timeoutCb = timeoutCb_, cbTask] {
             timeoutCb->exec(timeoutCb);
             cbTask->DecDeleteRef();
-            }, "QueueTimeoutCb");
+            }, {}, {}, task_attr().qos(qos_background).name("QueueTimeoutCb"));
     }
 }
 
@@ -770,10 +760,10 @@ void QueueHandler::AddSchedDeadline(QueueTask* task)
         if (timeoutCb != nullptr) {
             CPUEUTask* cbTask = GetCPUTaskByFuncStorageOffset(timeoutCb);
             cbTask->IncDeleteRef();
-            FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([timeoutCb, cbTask] {
+            FFRTFacade::GetDelayedWorker().SubmitAsyncTask([timeoutCb, cbTask] {
                 timeoutCb->exec(timeoutCb);
                 cbTask->DecDeleteRef();
-                }, "TimeoutScheduleCb");
+            });
         }
         FFRT_LOGE("Queue_Schedule_Timeout, queueId=%u, timeout task gid: %llu, name %s ",
             GetQueueId(), task->gid, task->label.c_str());
@@ -800,10 +790,10 @@ void QueueHandler::ReportTimeout(
         if (timeoutCb != nullptr) {
             CPUEUTask* cbTask = GetCPUTaskByFuncStorageOffset(timeoutCb);
             cbTask->IncDeleteRef();
-            FFRTFacade::GetDelayedWorker().SubmitAsyncTaskOvercommit([timeoutCb, cbTask] {
+            FFRTFacade::GetDelayedWorker().SubmitAsyncTask([timeoutCb, cbTask] {
                 timeoutCb->exec(timeoutCb);
                 cbTask->DecDeleteRef();
-                }, "TimeoutScheduleCb");
+            });
         }
     }
     FFRT_LOGE("%s", ss.str().c_str());

@@ -62,15 +62,15 @@ struct BlockawareKinfoPageS {
     struct BlockawarePageVendor pageInfo;
 };
 
-static inline int BlockawareInit(unsigned long* keyPtr);
+static inline int BlockawareInit(unsigned long *keyPtr);
 static inline int BlockawareRegister(unsigned int domain);
 static inline int BlockawareUnregister(void);
-static int BlockawareLoadSnapshot(unsigned long key, struct BlockawareDomainInfoArea* infoArea);
+static int BlockawareLoadSnapshot(unsigned long key, struct BlockawareDomainInfoArea *infoArea);
 static inline int BlockawareEnterSleeping(void);
 static inline int BlockawareLeaveSleeping(void);
-static inline int BlockawareWaitCond(struct BlockawareWakeupCond* cond);
+static inline int BlockawareWaitCond(struct BlockawareWakeupCond *cond);
 static inline int BlockawareWake(void);
-static inline int BlockawareMonitorfd(int fd, struct BlockawareWakeupCond* cond);
+static inline int BlockawareMonitorfd(int fd, struct BlockawareWakeupCond *cond);
 
 #ifdef __aarch64__
 static inline void CpuRelax(void)
@@ -193,7 +193,7 @@ static inline int BlockawareLeaveSleeping(void)
 }
 #endif
 
-static inline int BlockawareInit(unsigned long* keyPtr)
+static inline int BlockawareInit(unsigned long *keyPtr)
 {
     int rc = prctl(HM_PR_SILK_BLOCKAWARE_OPS, BLOCKAWARE_SUBOPS_INIT, reinterpret_cast<unsigned long>(keyPtr));
     return (rc == 0) ? 0 : errno;
@@ -213,7 +213,7 @@ static inline int BlockawareUnregister(void)
     return (rc == 0) ? 0 : errno;
 }
 
-static inline uint32_t seqlock_start_read(const uint32_t* seq_ptr)
+static inline uint32_t seqlock_start_read(const uint32_t *seq_ptr)
 {
     uint32_t seq;
     do {
@@ -227,15 +227,15 @@ static inline uint32_t seqlock_start_read(const uint32_t* seq_ptr)
     return seq;
 }
 
-static inline bool seqlock_check(const uint32_t* seq_ptr, uint32_t seq_prev)
+static inline bool seqlock_check(const uint32_t *seq_ptr, uint32_t seq_prev)
 {
     SmpRmb();
     return (*seq_ptr == seq_prev);
 }
 
-static int BlockawareLoadSnapshot(unsigned long key, struct BlockawareDomainInfoArea* infoArea)
+static int BlockawareLoadSnapshot(unsigned long key, struct BlockawareDomainInfoArea *infoArea)
 {
-    struct BlockawareKinfoPageS* kinfoPage = reinterpret_cast<struct BlockawareKinfoPageS *>(key);
+    struct BlockawareKinfoPageS *kinfoPage = reinterpret_cast<struct BlockawareKinfoPageS *>(key);
     uint32_t seq;
     int ret = 0;
     do {
@@ -261,7 +261,7 @@ static inline unsigned int BlockawareLoadSnapshotNrBlockedFast(unsigned long key
     return kinfoPage->infoArea.localinfo[domainId].nrBlocked;
 }
 
-static inline int BlockawareWaitCond(struct BlockawareWakeupCond* cond)
+static inline int BlockawareWaitCond(struct BlockawareWakeupCond *cond)
 {
     int rc = prctl(HM_PR_SILK_BLOCKAWARE_OPS, BLOCKAWARE_SUBOPS_WAIT, reinterpret_cast<unsigned long>(cond));
     return (rc == 0) ? 0 : errno;
@@ -273,7 +273,7 @@ static inline int BlockawareWake(void)
     return (rc == 0) ? 0 : errno;
 }
 
-static inline int BlockawareMonitorfd(int fd, struct BlockawareWakeupCond* cond)
+static inline int BlockawareMonitorfd(int fd, struct BlockawareWakeupCond *cond)
 {
     int rc = prctl(HM_PR_SILK_BLOCKAWARE_OPS, BLOCKAWARE_SUBOPS_MONITORFD,
         static_cast<unsigned long>(fd), reinterpret_cast<unsigned long>(cond));

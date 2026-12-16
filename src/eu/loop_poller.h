@@ -41,7 +41,11 @@ struct TimerDataWithCb {
         : data(dataVal), cb(cbVal), task(taskVal), repeat(repeat), timeout(timeout)
     {
         if (cb != nullptr) {
-            DfxWatchPoint::OnAsyncCbConstruct(&traceId);
+#ifdef FFRT_ENABLE_HITRACE_CHAIN
+            if (TraceChainAdapter::Instance().HiTraceChainGetId().valid == HITRACE_ID_VALID) {
+                traceId = TraceChainAdapter::Instance().HiTraceChainCreateSpan();
+            };
+#endif
         }
     }
 
