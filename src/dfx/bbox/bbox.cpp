@@ -492,6 +492,14 @@ static void SignalHandler(int signo, siginfo_t* info, void* context __attribute_
 #endif
         pid_t childPid = static_cast<pid_t>(syscall(SYS_clone, SIGCHLD, 0));
         if (childPid == 0) {
+            // musl struct pthread is not in public headers. Raw clone bypasses musl __post_Fork,
+            // so fix up the cached tid/pid like _Fork.c does. Offsets are aarch64-only.
+#if defined(__aarch64__)
+            unsigned long pthreadPtr = reinterpret_cast<unsigned long>(pthread_self());
+            int newTid = static_cast<int>(syscall(SYS_gettid));
+            *reinterpret_cast<int*>(pthreadPtr + 0x20) = newTid;
+            *reinterpret_cast<int*>(pthreadPtr + 0x24) = newTid;
+#endif
             HandleChildProcess();
             _exit(0);
         } else if (childPid > 0) {

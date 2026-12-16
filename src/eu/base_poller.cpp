@@ -122,8 +122,27 @@ int BasePoller::AddFdEvent(int op, uint32_t events, int fd, void* data, ffrt_pol
         ThreadInit();
     }
 
+    if (op == EPOLL_CTL_ADD && delFdCacheMap_.find(fd) != delFdCacheMap_.end()) {
+        errno = EEXIST;
+        FFRT_SYSEVENT_LOGW("fd=%d is masked but still registered, ignore duplicate add", fd);
+        return -1;
+    }
+
+    auto iter = wakeDataMap_.find(fd);
+    if (op == EPOLL_CTL_MOD) {
+        auto delIter = delCntMap_.find(fd);
+        size_t pendingDel = (delIter == delCntMap_.end()) ? 0U : static_cast<size_t>(delIter->second);
+        FFRT_COND_RETURN_ERROR(iter == wakeDataMap_.end() || iter->second.size() <= pendingDel, -1,
+            "epoll_ctl mod fd=%d has no live registration, size=%zu, delCnt=%zu", fd,
+            iter == wakeDataMap_.end() ? 0U : iter->second.size(), pendingDel);
+        size_t liveCnt = iter->second.size() - pendingDel;
+        FFRT_COND_RETURN_ERROR(liveCnt != 1, -1,
+            "epoll_ctl mod fd=%d has %zu live registrations, size=%zu, delCnt=%zu", fd, liveCnt,
+            iter->second.size(), pendingDel);
+    }
+
     if (epoll_ctl(epFd_, op, fd, &ev) != 0) {
-        FFRT_SYSEVENT_LOGE("epoll_ctl add fd error: efd=%d, fd=%d, errorno=%d", epFd_, fd, errno);
+        FFRT_SYSEVENT_LOGE("epoll_ctl error: op=%d, efd=%d, fd=%d, errorno=%d", op, epFd_, fd, errno);
         return -1;
     }
 
@@ -133,13 +152,9 @@ int BasePoller::AddFdEvent(int op, uint32_t events, int fd, void* data, ffrt_pol
             fdEmpty_.store(false);
         }
     } else if (op == EPOLL_CTL_MOD) {
-        auto iter = wakeDataMap_.find(fd);
-        FFRT_COND_RETURN_ERROR(iter == wakeDataMap_.end(), -1, "fd %d does not exist in wakeDataMap", fd);
-        if (iter->second.size() != 1) {
-            FFRT_SYSEVENT_LOGE("epoll_ctl mod fd wakedata num invalid");
-            return -1;
-        }
-        iter->second.pop_back();
+        // Tombstones stay at the front; the live registration updated by epoll is the tail.
+        retiredWakeData_.splice(retiredWakeData_.end(), iter->second, std::prev(iter->second.end()));
+        retiredWakeDataEmpty_.store(false, std::memory_order_relaxed);
         iter->second.emplace_back(std::move(wakeData));
     }
     return 0;
@@ -149,8 +164,9 @@ void BasePoller::CacheMaskFdAndEpollDel(int fd, CoTask* task) noexcept
 {
     auto maskWakeData = maskWakeDataMap_.find(task);
     if (maskWakeData != maskWakeDataMap_.end()) {
-        if (epoll_ctl(epFd_, EPOLL_CTL_DEL, fd, nullptr) != 0) {
+        if (epoll_ctl(epFd_, EPOLL_CTL_DEL, fd, nullptr) != 0 && errno != ENOENT) {
             FFRT_SYSEVENT_LOGE("fd[%d] ffrt epoll ctl del fail errorno=%d", fd, errno);
+            return;
         }
         delFdCacheMap_.emplace(fd, task);
     }
@@ -214,7 +230,7 @@ int BasePoller::DelFdEvent(int fd) noexcept
         }
     }
 
-    if (epoll_ctl(epFd_, EPOLL_CTL_DEL, fd, nullptr) != 0) {
+    if (epoll_ctl(epFd_, EPOLL_CTL_DEL, fd, nullptr) != 0 && errno != ENOENT) {
         FFRT_SYSEVENT_LOGE("epoll_ctl del fd error: efd=%d, fd=%d, errorno=%d", epFd_, fd, errno);
         return -1;
     }
@@ -457,25 +473,38 @@ void BasePoller::ReleaseFdWakeData() noexcept
     std::unique_lock lock(mapMutex_);
     for (auto delIter = delCntMap_.begin(); delIter != delCntMap_.end();) {
         int delFd = delIter->first;
-        unsigned int delCnt = static_cast<unsigned int>(delIter->second);
+        size_t delCnt = static_cast<size_t>(delIter->second);
         auto& wakeDataList = wakeDataMap_[delFd];
-        unsigned int diff = wakeDataList.size() - delCnt;
+        size_t diff = wakeDataList.size() - delCnt;
         if (diff == 0) {
             wakeDataMap_.erase(delFd);
             delCntMap_.erase(delIter++);
             continue;
         } else if (diff == 1) {
-            for (unsigned int i = 0; i < delCnt - 1; i++) {
+            for (size_t i = 1; i < delCnt; i++) {
                 wakeDataList.pop_front();
             }
             delCntMap_[delFd] = 1;
         } else {
-            FFRT_SYSEVENT_LOGE("fd=%d count unexpected, added num=%d, del num=%d", delFd, wakeDataList.size(), delCnt);
+            FFRT_SYSEVENT_LOGE("fd=%d count unexpected, added num=%zu, del num=%zu", delFd,
+                wakeDataList.size(), delCnt);
         }
         delIter++;
     }
     if (!IsIOPoller()) {
         fdEmpty_.store(wakeDataMap_.empty());
     }
+    retiredWakeData_.clear();
+    retiredWakeDataEmpty_.store(true, std::memory_order_relaxed);
+}
+
+void BasePoller::ReleaseRetiredWakeData() noexcept
+{
+    if (retiredWakeDataEmpty_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    std::lock_guard lock(mapMutex_);
+    retiredWakeData_.clear();
+    retiredWakeDataEmpty_.store(true, std::memory_order_relaxed);
 }
 }

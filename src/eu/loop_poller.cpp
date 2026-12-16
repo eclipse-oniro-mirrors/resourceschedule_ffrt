@@ -94,6 +94,7 @@ PollerRet LoopPoller::FindAndExecuteTimer(int timerHandle)
 
 PollerRet LoopPoller::PollOnce(int timeout) noexcept
 {
+    ReleaseRetiredWakeData();
     int realTimeout = timeout;
     int timerHandle = -1;
 
