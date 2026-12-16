@@ -67,7 +67,7 @@ void ffrt_loop_stop(ffrt_loop_t loop)
 }
 
 API_ATTRIBUTE((visibility("default")))
-int ffrt_loop_epoll_ctl(ffrt_loop_t loop, int op, int fd, uint32_t events, void *data, ffrt_poller_cb cb)
+int ffrt_loop_epoll_ctl(ffrt_loop_t loop, int op, int fd, uint32_t events, void* data, ffrt_poller_cb cb)
 {
     FFRT_COND_DO_ERR((loop == nullptr), return -1, "input invalid, loop is nullptr");
     Loop* innerLoop = static_cast<Loop*>(loop);

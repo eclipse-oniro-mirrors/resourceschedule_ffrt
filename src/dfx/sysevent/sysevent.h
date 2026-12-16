@@ -19,7 +19,6 @@
 #include "dfx/trace_record/ffrt_trace_record.h"
 namespace ffrt {
 #ifdef FFRT_SEND_EVENT
-bool IsBeta();
 void TaskBlockInfoReport(const long long passed, const std::string& task_label, int qos, uint64_t freq);
 void TaskTimeoutReport(std::stringstream& ss, const std::string& processName, int tid, int qos);
 void QueueTaskTimeoutReport(std::string& ss, const std::string& processName,

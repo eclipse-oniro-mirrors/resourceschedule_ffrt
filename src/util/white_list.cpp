@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 #include "util/white_list.h"
+#include <atomic>
 #include "internal_inc/osal.h"
 #include "util/ffrt_facade.h"
 
@@ -20,6 +21,11 @@ namespace {
 constexpr char CONF_FILEPATH[] = "/etc/ffrt/ffrt_whitelist.conf";
 constexpr int INDENT_SPACE_NUM = 4;
 constexpr int PROCESS_NAME_BUFFER_LENGTH = 1024;
+// cached value of g_setThreadAttrMode
+constexpr uint8_t SET_THREAD_ATTR_MODE_UNKNOWN = 0; // not cached yet
+constexpr uint8_t SET_THREAD_ATTR_MODE_DEFAULT = 1; // SetThreadAttr disabled
+constexpr uint8_t SET_THREAD_ATTR_MODE_ENABLED = 2; // SetThreadAttr enabled
+std::atomic<uint8_t> g_setThreadAttrMode{SET_THREAD_ATTR_MODE_UNKNOWN};
 }
 
 namespace ffrt {
@@ -38,20 +44,30 @@ WhiteList& WhiteList::GetInstance()
 
 bool WhiteList::IsEnabled(WhiteListKey key, bool defaultWhenAbnormal)
 {
-    if (TryRefreshWhiteListOnInit()) {
-        if (key != WhiteListKey::UNKNOWN &&
-            whiteListArray_[static_cast<size_t>(key)] != -1) {
-            return whiteListArray_[static_cast<size_t>(key)];
-        }
-    } else {
-        std::unique_lock lock(whitelistMutex_);
-        if (key != WhiteListKey::UNKNOWN &&
-            whiteListArray_[static_cast<size_t>(key)] != -1) {
-            return whiteListArray_[static_cast<size_t>(key)];
-        }
+    if (FFRT_LIKELY(whitelistInited_)) {
+        size_t idx = static_cast<size_t>(key);
+        int val = (key != WhiteListKey::UNKNOWN) ? whiteListArray_[idx] : -1;
+        return (val != -1) ? (val != 0) : defaultWhenAbnormal;
     }
+    return IsEnabledSlowPath(key, defaultWhenAbnormal);
+}
 
-    return defaultWhenAbnormal;
+FFRT_NOINLINE bool WhiteList::IsEnabledSlowPath(WhiteListKey key, bool defaultWhenAbnormal)
+{
+    if (!ffrt::GetInitFlag()) {
+        std::unique_lock lock(whitelistMutex_);
+        size_t idx = static_cast<size_t>(key);
+        int val = (key != WhiteListKey::UNKNOWN) ? whiteListArray_[idx] : -1;
+        return (val != -1) ? (val != 0) : defaultWhenAbnormal;
+    }
+    std::lock_guard lock(whitelistMutex_);
+    if (!whitelistInited_) {
+        LoadFromFile();
+        whitelistInited_ = true;
+    }
+    size_t idx = static_cast<size_t>(key);
+    int val = (key != WhiteListKey::UNKNOWN) ? whiteListArray_[idx] : -1;
+    return (val != -1) ? (val != 0) : defaultWhenAbnormal;
 }
 
 void WhiteList::LoadFromFile()
@@ -95,22 +111,23 @@ void WhiteList::LoadFromFile()
 #endif // OHOS_STANDARD_SYSTEM
 }
 
-bool WhiteList::TryRefreshWhiteListOnInit()
+bool WhiteList::IsSetThreadAttrEnabled()
 {
-    if (FFRT_LIKELY(whitelistInited_)) {
-        return true;
+    uint8_t mode = g_setThreadAttrMode.load(std::memory_order_acquire);
+    if (FFRT_LIKELY(mode != SET_THREAD_ATTR_MODE_UNKNOWN)) {
+        return mode == SET_THREAD_ATTR_MODE_ENABLED;
     }
+    return GetInstance().IsSetThreadAttrEnabledSlow();
+}
 
-    // 确保在 init 与 facade 初始化之间和之后各构造一次白名单
-    if (!ffrt::GetInitFlag()) {
-        return false;
+FFRT_NOINLINE bool WhiteList::IsSetThreadAttrEnabledSlow()
+{
+    bool inited = whitelistInited_;
+    bool enabled = IsEnabled(WhiteListKey::SetThreadAttr, false);
+    if (inited) {
+        g_setThreadAttrMode.store(enabled ? SET_THREAD_ATTR_MODE_ENABLED : SET_THREAD_ATTR_MODE_DEFAULT,
+                                  std::memory_order_release);
     }
-
-    std::lock_guard lock(whitelistMutex_);
-    if (!whitelistInited_) {
-        LoadFromFile();
-        whitelistInited_ = true;
-    }
-    return true;
+    return enabled;
 }
 } // namespace ffrt

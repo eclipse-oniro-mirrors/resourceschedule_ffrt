@@ -220,7 +220,7 @@ int FFRTAuthPause(unsigned int uid)
     return ret;
 }
 
-int FFRTAuthGet(unsigned int uid, unsigned int *uaFlag, unsigned int *status)
+int FFRTAuthGet(unsigned int uid, unsigned int* uaFlag, unsigned int* status)
 {
     struct AuthCtrlData data;
     int fd;
@@ -317,7 +317,7 @@ int FFRTQosLeaveForOther(int tid)
     return ret;
 }
 
-int QosPolicy(struct QosPolicyDatas *policyDatas)
+int QosPolicy(struct QosPolicyDatas* policyDatas)
 {
     int fd;
     int ret;
@@ -337,7 +337,7 @@ int QosPolicy(struct QosPolicyDatas *policyDatas)
     return ret;
 }
 
-int FFRTThreadCtrl(int tid, struct ThreadAttrCtrl &ctrlDatas)
+int FFRTThreadCtrl(int tid, struct ThreadAttrCtrl& ctrlDatas)
 {
     int fd;
     int ret;
@@ -356,13 +356,13 @@ int FFRTThreadCtrl(int tid, struct ThreadAttrCtrl &ctrlDatas)
     return ret;
 }
 
-int FFRTQosGet(struct QosCtrlData &data)
+int FFRTQosGet(struct QosCtrlData& data)
 {
     int tid = GET_TID();
     return FFRTQosGetForOther(tid, data);
 }
 
-int FFRTQosGetForOther(int tid, struct QosCtrlData &data)
+int FFRTQosGetForOther(int tid, struct QosCtrlData& data)
 {
     int fd = TrivalOpenQosCtrlNode();
     if (fd < 0) {

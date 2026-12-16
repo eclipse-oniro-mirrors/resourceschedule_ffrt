@@ -20,7 +20,7 @@
 #include "dfx/log/ffrt_log_api.h"
 #include "ffrt_inner.h"
 #include "securec.h"
-#include "../common/util.h"
+#include "../../common/util.h"
 #include "../../common.h"
 
 static const int BUFFER_SIZE = 120000;
@@ -63,7 +63,7 @@ int g_cnt = 0;
 std::function<void()>&& basicFunc = []() { g_cnt += 1; };
 std::function<void()>&& sleepFunc = []() { std::this_thread::sleep_for(std::chrono::milliseconds(SLEEP_MS)); };
 
-void *Task1MatchFunc(void *buf)
+void *Task1MatchFunc(void* buf)
 {
     std::string str((char *)buf);
     std::regex pattern(R"(eventHandler1 Current Running: start at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), Event \{ send thread = (\d+), send time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), handle time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), task name = (.*task1.*) \}
@@ -85,7 +85,7 @@ eventHandler1 Total event size : 0
     return nullptr;
 }
 
-static void QueueDumpMatchFunc(void*(*ThreadFunc)(void*), void *buf)
+static void QueueDumpMatchFunc(void*(*ThreadFunc)(void*), void* buf)
 {
     pthread_t thread;
     pthread_attr_t queue_attr;
@@ -121,7 +121,7 @@ static void QueueDumpTask1Test(ffrt_queue_t& queue_handle, char* buf)
     ffrt_task_attr_destroy(&task_attr);
 }
 
-void *Task2MatchFunc(void *buf)
+void *Task2MatchFunc(void* buf)
 {
     std::string str((char *)buf);
     std::regex pattern(R"(eventHandler2 Current Running: start at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), Event \{ send thread = (\d+), send time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), handle time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), task name = (.*task2.*) \}
@@ -171,7 +171,7 @@ static void QueueDumpTask2Test(ffrt_queue_t& queue_handle, char* buf)
     ffrt_task_attr_destroy(&task_attr);
 }
 
-void *Task3MatchFunc(void *buf)
+void *Task3MatchFunc(void* buf)
 {
     std::string str((char *)buf);
     std::regex pattern(R"(eventHandler3 Current Running: start at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), Event \{ send thread = (\d+), send time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), handle time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), task name = (.*task3.*) \}
@@ -224,7 +224,7 @@ static void QueueDumpPriorityTest(ffrt_queue_t& queue_handle, ffrt_task_attr_t& 
     }
 }
 
-void *PriorityMatchFunc(void *buf)
+void *PriorityMatchFunc(void* buf)
 {
     std::string str((char *)buf);
     std::regex pattern(R"(eventHandler4 Current Running: start at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), Event \{ send thread = (\d+), send time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), handle time = (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}.\d{3}), task name = (.*task3.*) \}

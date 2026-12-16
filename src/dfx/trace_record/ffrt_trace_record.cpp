@@ -40,79 +40,83 @@ ffrt_record_task_counter_t FFRTTraceRecord::g_recordTaskCounter_[FFRTTraceRecord
 ffrt_record_task_time_t FFRTTraceRecord::g_recordTaskTime_[FFRTTraceRecord::TASK_TYPE_NUM][QoS::MaxNum()] = {};
 
 #if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_2)
-void FFRTTraceRecord::DumpNormalTaskStatisticInfo(std::ostringstream& oss)
+static void DumpNormalTaskStatisticInfo(std::ostringstream& oss)
 {
     for (size_t i = 0; i < QoS::MaxNum(); i++) {
-        if (g_recordTaskCounter_[ffrt_normal_task][i].submitCounter <= 0) {
+        if (FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].submitCounter <= 0) {
             continue;
         }
         oss << std::setw(COLUMN_WIDTH_3) << i
             << std::setw(COLUMN_WIDTH_9) << "normal"
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_normal_task][i].submitCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_normal_task][i].enqueueCounter
-            << std::setw(COLUMN_WIDTH_12) << g_recordTaskCounter_[ffrt_normal_task][i].coSwitchCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_normal_task][i].doneCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_normal_task][i].doneCounter;
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].submitCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].enqueueCounter
+            << std::setw(COLUMN_WIDTH_12) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].coSwitchCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].doneCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].doneCounter;
 #if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_3)
-        unsigned int doneCount = g_recordTaskCounter_[ffrt_normal_task][i].doneCounter.load();
+        unsigned int doneCount = FFRTTraceRecord::g_recordTaskCounter_[ffrt_normal_task][i].doneCounter.load();
         if (doneCount > 0) {
-            oss << std::setw(COLUMN_WIDTH_13) << g_recordMaxWorkerNumber_[i]
-                << std::setw(COLUMN_WIDTH_16) << g_recordTaskTime_[ffrt_normal_task][i].maxWaitTime
-                << std::setw(COLUMN_WIDTH_19) << g_recordTaskTime_[ffrt_normal_task][i].maxRunDuration
-                << std::setw(COLUMN_WIDTH_16) << (g_recordTaskTime_[ffrt_normal_task][i].waitTime/doneCount)
-                << std::setw(COLUMN_WIDTH_19) << (g_recordTaskTime_[ffrt_normal_task][i].runDuration/doneCount)
-                << std::setw(COLUMN_WIDTH_18) << g_recordTaskTime_[ffrt_normal_task][i].waitTime
-                << std::setw(COLUMN_WIDTH_22) << g_recordTaskTime_[ffrt_normal_task][i].runDuration;
+            oss << std::setw(COLUMN_WIDTH_13) << FFRTTraceRecord::g_recordMaxWorkerNumber_[i]
+                << std::setw(COLUMN_WIDTH_16) << FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].maxWaitTime
+                << std::setw(COLUMN_WIDTH_19) << FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].maxRunDuration
+                << std::setw(COLUMN_WIDTH_16) <<
+                    (FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].waitTime/doneCount)
+                << std::setw(COLUMN_WIDTH_19) <<
+                    (FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].runDuration/doneCount)
+                << std::setw(COLUMN_WIDTH_18) << FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].waitTime
+                << std::setw(COLUMN_WIDTH_22) << FFRTTraceRecord::g_recordTaskTime_[ffrt_normal_task][i].runDuration;
         }
 #endif
         oss << "\n";
     }
 }
 
-void FFRTTraceRecord::DumpQueueTaskStatisticInfo(std::ostringstream& oss)
+static void DumpQueueTaskStatisticInfo(std::ostringstream& oss)
 {
     for (size_t i = 0; i < QoS::MaxNum(); i++) {
-        if (g_recordTaskCounter_[ffrt_queue_task][i].submitCounter <= 0) {
+        if (FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].submitCounter <= 0) {
             continue;
         }
         oss << std::setw(COLUMN_WIDTH_3) << i
             << std::setw(COLUMN_WIDTH_9) << "queue"
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_queue_task][i].submitCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_queue_task][i].submitCounter
-            << std::setw(COLUMN_WIDTH_12) << g_recordTaskCounter_[ffrt_queue_task][i].coSwitchCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_queue_task][i].doneCounter
-            << std::setw(COLUMN_WIDTH_10) << (g_recordTaskCounter_[ffrt_queue_task][i].doneCounter +
-                g_recordTaskCounter_[ffrt_queue_task][i].cancelCounter);
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].submitCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].submitCounter
+            << std::setw(COLUMN_WIDTH_12) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].coSwitchCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].doneCounter
+            << std::setw(COLUMN_WIDTH_10) << (FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].doneCounter +
+                FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].cancelCounter);
 #if (FFRT_TRACE_RECORD_LEVEL >= FFRT_TRACE_RECORD_LEVEL_3)
-        unsigned int doneCount = g_recordTaskCounter_[ffrt_queue_task][i].doneCounter.load();
+        unsigned int doneCount = FFRTTraceRecord::g_recordTaskCounter_[ffrt_queue_task][i].doneCounter.load();
         if (doneCount > 0) {
-            oss << std::setw(COLUMN_WIDTH_13) << g_recordMaxWorkerNumber_[i]
-                << std::setw(COLUMN_WIDTH_16) << g_recordTaskTime_[ffrt_queue_task][i].maxWaitTime
-                << std::setw(COLUMN_WIDTH_19) << g_recordTaskTime_[ffrt_queue_task][i].maxRunDuration
-                << std::setw(COLUMN_WIDTH_16) << (g_recordTaskTime_[ffrt_queue_task][i].waitTime/doneCount)
-                << std::setw(COLUMN_WIDTH_19) << (g_recordTaskTime_[ffrt_queue_task][i].runDuration/doneCount)
-                << std::setw(COLUMN_WIDTH_18) << g_recordTaskTime_[ffrt_queue_task][i].waitTime
-                << std::setw(COLUMN_WIDTH_22) << g_recordTaskTime_[ffrt_queue_task][i].runDuration;
+            oss << std::setw(COLUMN_WIDTH_13) << FFRTTraceRecord::g_recordMaxWorkerNumber_[i]
+                << std::setw(COLUMN_WIDTH_16) << FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].maxWaitTime
+                << std::setw(COLUMN_WIDTH_19) << FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].maxRunDuration
+                << std::setw(COLUMN_WIDTH_16) <<
+                    (FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].waitTime/doneCount)
+                << std::setw(COLUMN_WIDTH_19) <<
+                    (FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].runDuration/doneCount)
+                << std::setw(COLUMN_WIDTH_18) << FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].waitTime
+                << std::setw(COLUMN_WIDTH_22) << FFRTTraceRecord::g_recordTaskTime_[ffrt_queue_task][i].runDuration;
         }
 #endif
         oss << "\n";
     }
 }
 
-void FFRTTraceRecord::DumpUVTaskStatisticInfo(std::ostringstream& oss)
+static void DumpUVTaskStatisticInfo(std::ostringstream& oss)
 {
     for (size_t i = 0; i < QoS::MaxNum(); i++) {
-        if (g_recordTaskCounter_[ffrt_uv_task][i].submitCounter <= 0) {
+        if (FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].submitCounter <= 0) {
             continue;
         }
         oss << std::setw(COLUMN_WIDTH_3) << i
             << std::setw(COLUMN_WIDTH_9) << "uv"
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_uv_task][i].submitCounter
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_uv_task][i].enqueueCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].submitCounter
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].enqueueCounter
             << std::setw(COLUMN_WIDTH_12) << 0
-            << std::setw(COLUMN_WIDTH_10) << g_recordTaskCounter_[ffrt_uv_task][i].doneCounter
-            << std::setw(COLUMN_WIDTH_10) << (g_recordTaskCounter_[ffrt_uv_task][i].doneCounter +
-                g_recordTaskCounter_[ffrt_uv_task][i].cancelCounter);
+            << std::setw(COLUMN_WIDTH_10) << FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].doneCounter
+            << std::setw(COLUMN_WIDTH_10) << (FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].doneCounter +
+                FFRTTraceRecord::g_recordTaskCounter_[ffrt_uv_task][i].cancelCounter);
         oss << "\n";
     }
 }

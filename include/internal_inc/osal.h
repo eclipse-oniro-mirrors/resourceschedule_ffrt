@@ -25,6 +25,7 @@
 #define unlikely(x)     (__builtin_expect(!!(x), 0))
 #define likely(x)       (__builtin_expect(!!(x), 1))
 #define FFRT_INLINE __attribute__((always_inline)) inline
+#define FFRT_ALWAYS_INLINE __attribute__((always_inline))
 #define FFRT_NOINLINE __attribute__((noinline))
 #define FFRT_COLD __attribute__((cold))
 
@@ -36,6 +37,12 @@ static inline unsigned int GetTid(void)
 {
     return syscall(SYS_gettid);
 }
+
+static inline bool IsCalledOnMainThread(void)
+{
+    return GetTid() == GetPid();
+}
+
 static inline std::string GetEnv(const char* name)
 {
     char* val = std::getenv(name);

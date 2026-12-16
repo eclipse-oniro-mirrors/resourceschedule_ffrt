@@ -21,7 +21,7 @@
 namespace ffrt {
 
 CoRoutine *CoRoutineAllocMem(std::size_t stack_size);
-void CoRoutineFreeMem(CoRoutine *co);
+void CoRoutineFreeMem(CoRoutine* co);
 void CoRoutineReleaseMem();
 void CoRoutineInstance(std::size_t size);
 

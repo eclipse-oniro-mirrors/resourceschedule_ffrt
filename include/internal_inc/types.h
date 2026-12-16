@@ -16,6 +16,7 @@
 #ifndef FFRT_TYPES_HPP
 #define FFRT_TYPES_HPP
 
+#include <cstddef>
 #include <cstdint>
 
 namespace ffrt {

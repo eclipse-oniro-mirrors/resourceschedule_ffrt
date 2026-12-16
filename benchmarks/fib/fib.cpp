@@ -85,7 +85,7 @@ void FibFFRTNoWait(int x, int* y)
     if (x <= 1) {
         *y = x;
     } else {
-        int *y1, *y2;
+        int* y1, *y2;
         y1 = reinterpret_cast<int *>(malloc(sizeof(int)));
         y2 = reinterpret_cast<int *>(malloc(sizeof(int)));
         ffrt::submit([=]() { FibFFRTNoWait(x - 1, y1); }, {}, {y1});

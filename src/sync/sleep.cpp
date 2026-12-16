@@ -25,7 +25,7 @@
 #include "internal_inc/osal.h"
 #include "internal_inc/types.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 #include "tm/cpu_task.h"
 #include "cpp/sleep.h"
 
@@ -47,7 +47,7 @@ void SleepUntilImpl(const TimePoint& to)
     static std::function<void(WaitEntry*)> cb ([](WaitEntry* we) {
         CoWake(static_cast<CoTask*>(we->task), CoWakeType::NO_TIMEOUT_WAKE);
     });
-    FFRT_BLOCK_TRACER(ExecuteCtx::Cur()->task->gid, slp);
+    DfxWatchPoint::CoTaskBlockCause<BLOCK_CAUSE_SLEEP>(ExecuteCtx::Cur()->task->gid);
     CoWait([&](CoTask* task) -> bool {
         return DelayedWakeup(to, &task->we, cb);
     });
@@ -70,7 +70,7 @@ void ffrt_yield()
         }
         return;
     }
-    FFRT_BLOCK_TRACER(curTask->gid, yld);
+    ffrt::DfxWatchPoint::CoTaskBlockCause<ffrt::BLOCK_CAUSE_YIELD>(curTask->gid);
     CoWait([](ffrt::CoTask* task) -> bool {
         CoWake(task, CoWakeType::NO_TIMEOUT_WAKE);
         return true;

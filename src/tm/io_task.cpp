@@ -14,6 +14,7 @@
  */
 
 #include "tm/io_task.h"
+#include <string>
 #include "dfx/trace_record/ffrt_trace_record.h"
 #include "dfx/bbox/bbox.h"
 #ifdef FFRT_ASYNC_STACKTRACE
@@ -27,7 +28,7 @@ IOTask::IOTask(const ffrt_io_callable_t& work, const task_attr_private* attr)
 void IOTask::Execute()
 {
     FFRTTraceRecord::TaskExecute<ffrt_io_task>(qos_);
-    FFRT_EXECUTOR_TASK_BEGIN(gid);
+    FFRT_TASK_BEGIN("ex_task", gid);
 #ifdef FFRT_ASYNC_STACKTRACE
     FFRTSetStackId(stackId);
 #endif

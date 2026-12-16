@@ -31,7 +31,7 @@ public:
 
     virtual TaskBase* PopTask() = 0;
 
-    virtual void SetQos(QoS &q) = 0;
+    virtual void SetQos(QoS& q) = 0;
 
     int qos {0};
 
@@ -103,20 +103,41 @@ public:
         return Instance().alloc_();
     }
 
-    static void Recycle(TaskScheduler *schd)
+    static void Recycle(TaskScheduler* schd)
     {
         Instance().recycle_(schd);
     }
 
-    static void RegistCb(const AllocCB &alloc, const RecycleCB &recycle)
+    // overcommit 调度器分配：未注册时返回 nullptr，表示不支持独立 overcommit 调度
+    static TaskScheduler *AllocOvercommit()
+    {
+        return Instance().overcommitAlloc_ == nullptr ? nullptr : Instance().overcommitAlloc_();
+    }
+
+    static void RecycleOvercommit(TaskScheduler* schd)
+    {
+        if (schd != nullptr && Instance().overcommitRecycle_ != nullptr) {
+            Instance().overcommitRecycle_(schd);
+        }
+    }
+
+    static void RegistCb(const AllocCB& alloc, const RecycleCB& recycle)
     {
         Instance().alloc_ = alloc;
         Instance().recycle_ = recycle;
     }
 
+    static void RegistOvercommitCb(const AllocCB& alloc, const RecycleCB& recycle)
+    {
+        Instance().overcommitAlloc_ = alloc;
+        Instance().overcommitRecycle_ = recycle;
+    }
+
 private:
     AllocCB alloc_;
     RecycleCB recycle_;
+    AllocCB overcommitAlloc_ { nullptr };
+    RecycleCB overcommitRecycle_ { nullptr };
 };
 } // namespace ffrt
 

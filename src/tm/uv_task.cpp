@@ -16,24 +16,20 @@
 #include "tm/uv_task.h"
 #include "util/func_manager.h"
 #include "dfx/log/ffrt_log_api.h"
-#include "dfx/trace_record/ffrt_trace_record.h"
-#include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 #include "util/ffrt_facade.h"
 
 namespace ffrt {
 void UVTask::Ready()
 {
     QoS taskQos = qos_;
-    FFRTTraceRecord::TaskSubmit<ffrt_uv_task>(taskQos);
     if (FFRTFacade::GetScheduler().GetScheduler(taskQos).PushUVTaskToWaitingQueue(this)) {
-        FFRTTraceRecord::TaskEnqueue<ffrt_uv_task>(taskQos);
         return;
     }
 
     SetStatus<TaskStatus::READY>();
-    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask(this, false);
+    bool isRisingEdge = FFRTFacade::GetScheduler().PushTask<ffrt_uv_task>(this, false);
 
-    FFRTTraceRecord::TaskEnqueue<ffrt_uv_task>(taskQos);
     FFRTFacade::GetExecuteUnit().NotifyTask<TaskNotifyType::TASK_ADDED_RTQ>(taskQos, false, isRisingEdge);
 }
 
@@ -68,12 +64,9 @@ void UVTask::ExecuteImpl(UVTask* task, ffrt_executor_task_func func)
         ctx->task = task;
         ctx->lastGid_ = task->gid;
         task->SetStatus<TaskStatus::EXECUTING>();
-        FFRTTraceRecord::TaskExecute<ffrt_uv_task>(taskQos);
-        FFRT_EXECUTOR_TASK_BEGIN(task->gid);
+        DfxWatchPoint::BeforeUVTaskExecute(task);
         func(task->uvWork, taskQos);
-        FFRT_TASK_END();
-        FFRT_TASKDONE_MARKER(task->gid); // task finish marker for uv task
-        FFRTTraceRecord::TaskDone<ffrt_uv_task>(taskQos);
+        DfxWatchPoint::AfterUVTaskFinish(task);
         task->DecDeleteRef();
         task = FFRTFacade::GetScheduler().GetScheduler(taskQos).PickWaitingUVTask();
     }

@@ -34,7 +34,7 @@ typedef struct ffrt_stat {
     uint64_t endTime;
 } ffrt_stat;
 
-typedef void(*ffrt_task_timeout_cb)(uint64_t gid, const char *msg, uint32_t size);
+typedef void(*ffrt_task_timeout_cb)(uint64_t gid, const char* msg, uint32_t size);
 
 typedef void (*SetStackIdFunc)(uint64_t stackId);
 typedef uint64_t (*CollectAsyncStackFunc)(uint64_t taskType);
@@ -57,7 +57,7 @@ typedef uint64_t (*CollectAsyncStackFunc)(uint64_t taskType);
  *  1.调用时机：业务、交互命令任意时机均可以调用
  *  2.影响：该功能执行过程中、执行过后均不影响系统、业务功能
  */
-FFRT_C_API int ffrt_dump(ffrt_dump_cmd_t cmd, char *buf, uint32_t len);
+FFRT_C_API int ffrt_dump(ffrt_dump_cmd_t cmd, char* buf, uint32_t len);
 FFRT_C_API ffrt_task_timeout_cb ffrt_task_timeout_get_cb(void);
 FFRT_C_API void ffrt_task_timeout_set_cb(ffrt_task_timeout_cb cb);
 FFRT_C_API uint32_t ffrt_task_timeout_get_threshold(void);

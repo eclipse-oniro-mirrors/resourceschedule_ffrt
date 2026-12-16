@@ -82,7 +82,7 @@ private:
     {
         while (!empty()) {
             FFRT_LOGE("There are still tasks in cv that have not been awakened");
-            WaitUntilEntry *wue = pop_front();
+            WaitUntilEntry* wue = pop_front();
             WeNotifyProc(wue);
         }
     }
@@ -105,7 +105,7 @@ private:
             FFRT_LOGE("whead->next or whead->next->next is nullptr");
             return nullptr;
         }
-        WaitEntry *we = whead->next;
+        WaitEntry* we = whead->next;
         whead->next = we->next;
         we->next->prev = whead;
         we->next = nullptr;

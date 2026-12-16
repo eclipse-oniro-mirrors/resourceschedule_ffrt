@@ -37,9 +37,7 @@
 #ifdef FFRT_ASYNC_STACKTRACE
 #include "dfx/async_stack/ffrt_async_stack.h"
 #endif
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-#include "dfx/trace/ffrt_trace_chain.h"
-#endif
+#include "dfx/dfx_watchpoint.h"
 
 namespace ffrt {
 enum class PollerType {
@@ -65,11 +63,7 @@ struct PollerData {
 #ifdef FFRT_ASYNC_STACKTRACE
             stackId = FFRTCollectAsyncStack(ASYNC_TYPE_FFRT_POOL);
 #endif
-#ifdef FFRT_ENABLE_HITRACE_CHAIN
-            if (TraceChainAdapter::Instance().HiTraceChainGetId().valid == HITRACE_ID_VALID) {
-                traceId = TraceChainAdapter::Instance().HiTraceChainCreateSpan();
-            };
-#endif
+            DfxWatchPoint::OnAsyncCbConstruct(&traceId);
         }
     }
 

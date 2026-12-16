@@ -28,6 +28,7 @@
 #include "util/worker_monitor.h"
 #include "dfx/trace/ffrt_trace_chain.h"
 #include "dfx/trace/ffrt_trace.h"
+#include "dfx/dfx_watchpoint.h"
 
 namespace ffrt {
 bool GetInitFlag();
@@ -35,7 +36,6 @@ const char* GetCurrentProcessName();
 bool GetDelayedWorkerExitFlag();
 void SetDelayedWorkerExitFlag();
 bool GetBetaVersionFlag();
-void SetBetaVersionFlag();
 
 // global scheduler mutexs per qos
 inline std::mutex g_schedMtx[QoS::MaxNum()];
@@ -90,6 +90,7 @@ SINGLETON_LIST
 private:
     static FFRTFacade& LazyInstance();
     FFRTFacade();
+    FFRT_INLINE bool IsBeta();
 };
 
 } // namespace FFRT

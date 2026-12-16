@@ -53,11 +53,6 @@ void ExecuteTask(TaskBase* task)
         }
     } else {
     // run task on thread
-#ifdef FFRT_ASYNC_STACKTRACE
-        if (isCoTask) {
-            FFRTSetStackId(task->stackId);
-        }
-#endif
         task->Execute();
     }
 
