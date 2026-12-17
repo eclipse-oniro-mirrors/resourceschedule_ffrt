@@ -23,13 +23,10 @@
 #include <sched/workgroup_internal.h>
 #include "eu/rtg_ioctl.h"
 #include "dfx/log/ffrt_log_api.h"
+#include "../../stub/getuid_interpose.h"
 
 #ifdef QOS_WORKER_FRAME_RTG
 #include "sched/task_client_adapter.h"
-#endif
-
-#ifndef WITH_NO_MOCKER
-#include <mockcpp/mockcpp.hpp>
 #endif
 
 using namespace ffrt;
@@ -46,19 +43,15 @@ protected:
 
     virtual void SetUp()
     {
-    // x86环境下setuid是不生效的
-#ifndef WITH_NO_MOCKER
-        MOCKER(getuid)
-            .stubs()
-            .will(returnValue(RS_UID));
-#else
-        (void)setuid(RS_UID);
-#endif
-        FFRT_LOGI("test,current uid:%d\n", getuid());
+    // x86 环境下 setuid 不生效，通过测试桩把 getuid 视角切到 RS_UID
+    (void)setuid(RS_UID);
+    SetForceRsUidForTest(true, RS_UID);
+    FFRT_LOGI("test,current uid:%d\n", getuid());
     }
 
     virtual void TearDown()
     {
+        SetForceRsUidForTest(false, 0);
     }
 };
 

@@ -24,13 +24,9 @@
 #include "c/queue_ext.h"
 
 #include "../../common.h"
+#include "../../common/util.h"
 
 namespace {
-void OnePlusForTest(void* data)
-{
-    *(int*)data += 1;
-}
-
 void PrintForTest(void* data)
 {
     printf("run no input func PrintForTest\n");

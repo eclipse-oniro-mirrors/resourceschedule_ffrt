@@ -427,7 +427,6 @@ HWTEST_F(QueueTest, ffrt_eventhandler_adapter_queue_destroy_block, TestSize.Leve
         static_cast<uint64_t>(std::chrono::time_point_cast<std::chrono::microseconds>(std::chrono::steady_clock::now())
                                   .time_since_epoch()
                                   .count());
-    printf("Queue destroy took %llu us\n", end - start);
     ffrt_queue_attr_destroy(&queue_attr);
 
     // 修改前：同步销毁阻塞约10s，此断言失败

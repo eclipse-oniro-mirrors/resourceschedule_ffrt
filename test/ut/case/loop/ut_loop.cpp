@@ -14,11 +14,9 @@
  */
 
 #include <thread>
+#include <atomic>
 #include <chrono>
 #include <gtest/gtest.h>
-#ifndef WITH_NO_MOCKER
-#include <mockcpp/mockcpp.hpp>
-#endif
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include "ffrt_inner.h"
@@ -243,15 +241,11 @@ HWTEST_F(LoopTest, ffrt_add_and_remove_fd, TestSize.Level0)
     (void)ffrt_queue_attr_init(&queue_attr); // 初始化属性，必须
     ffrt_queue_t queue_handle = ffrt_queue_create(
         static_cast<ffrt_queue_type_t>(ffrt_queue_eventhandler_interactive), "test_queue", &queue_attr);
-#ifndef WITH_NO_MOCKER
-    MOCKER(ffrt_get_main_queue).stubs().will(returnValue(queue_handle));
-#endif
 
     EventHandlerAdapter::Instance()->AddFdListener = AddFdListener;
     EventHandlerAdapter::Instance()->RemoveFdListener = RemoveFdListener;
 
-    ffrt_queue_t mainQueue = ffrt_get_main_queue();
-    auto loop = ffrt_loop_create(mainQueue);
+    auto loop = ffrt_loop_create(queue_handle);
     EXPECT_TRUE(loop != nullptr);
     ffrt_loop_run(loop);
     int ret = 0;
@@ -270,11 +264,6 @@ HWTEST_F(LoopTest, ffrt_add_and_remove_fd, TestSize.Level0)
     ffrt_loop_stop(loop);
     ffrt_loop_destroy(loop);
     ffrt_queue_destroy(queue_handle);
-
-#ifndef WITH_NO_MOCKER
-    GlobalMockObject::reset();
-    GlobalMockObject::verify();
-#endif
 }
 #endif
 
@@ -292,15 +281,11 @@ HWTEST_F(LoopTest, ffrt_loop_epoll_mod, TestSize.Level0)
     (void)ffrt_queue_attr_init(&queue_attr); // 初始化属性，必须
     ffrt_queue_t queue_handle = ffrt_queue_create(
         static_cast<ffrt_queue_type_t>(ffrt_queue_eventhandler_interactive), "test_queue", &queue_attr);
-#ifndef WITH_NO_MOCKER
-    MOCKER(ffrt_get_main_queue).stubs().will(returnValue(queue_handle));
-#endif
 
     EventHandlerAdapter::Instance()->AddFdListener = AddFdListener;
     EventHandlerAdapter::Instance()->RemoveFdListener = RemoveFdListener;
 
-    ffrt_queue_t mainQueue = ffrt_get_main_queue();
-    auto loop = ffrt_loop_create(mainQueue);
+    auto loop = ffrt_loop_create(queue_handle);
     EXPECT_TRUE(loop != nullptr);
     ffrt_loop_run(loop);
     int ret = 0;
@@ -312,9 +297,94 @@ HWTEST_F(LoopTest, ffrt_loop_epoll_mod, TestSize.Level0)
     ffrt_loop_stop(loop);
     ffrt_loop_destroy(loop);
     ffrt_queue_destroy(queue_handle);
+}
 
-#ifndef WITH_NO_MOCKER
-    GlobalMockObject::reset();
-    GlobalMockObject::verify();
-#endif
+namespace {
+void LoopTimerCallback(void* data)
+{
+    static_cast<std::atomic<int>*>(data)->fetch_add(1);
+}
+} // namespace
+
+/*
+ * 测试用例名称：ffrt_loop_timer_start_null_loop_fail
+ * 测试用例描述：loop 为空时启动 loop 定时器失败
+ * 操作步骤：ffrt_loop_timer_start(nullptr, ...)
+ * 预期结果：返回 -1
+ */
+HWTEST_F(LoopTest, ffrt_loop_timer_start_null_loop_fail, TestSize.Level1)
+{
+    EXPECT_EQ(ffrt_loop_timer_start(nullptr, 10, nullptr, LoopTimerCallback, false), -1);
+}
+
+/*
+ * 测试用例名称：ffrt_loop_timer_stop_null_loop_fail
+ * 测试用例描述：loop 为空时停止 loop 定时器失败
+ * 操作步骤：ffrt_loop_timer_stop(nullptr, 0)
+ * 预期结果：返回 -1
+ */
+HWTEST_F(LoopTest, ffrt_loop_timer_stop_null_loop_fail, TestSize.Level1)
+{
+    EXPECT_EQ(ffrt_loop_timer_stop(nullptr, 0), -1);
+}
+
+/*
+ * 测试用例名称：ffrt_loop_timer_start_normal_success
+ * 测试用例描述：在运行中的 loop 上启动周期定时器并成功回调
+ * 预置条件：创建 concurrent 队列和 loop，线程运行 loop
+ * 操作步骤：启动定时器，等待若干周期后停止
+ * 预期结果：定时器句柄有效，回调被触发
+ */
+HWTEST_F(LoopTest, ffrt_loop_timer_start_normal_success, TestSize.Level1)
+{
+    ffrt_queue_attr_t queueAttr;
+    (void)ffrt_queue_attr_init(&queueAttr);
+    ffrt_queue_t queue = ffrt_queue_create(ffrt_queue_concurrent, "loop_timer_queue", &queueAttr);
+    auto loop = ffrt_loop_create(queue);
+    ASSERT_NE(loop, nullptr);
+
+    pthread_t thread;
+    ASSERT_EQ(pthread_create(&thread, nullptr, ThreadFunc, loop), 0);
+
+    std::atomic<int> fired {0};
+    ffrt_timer_t timer = ffrt_loop_timer_start(loop, 10, &fired, LoopTimerCallback, true);
+    EXPECT_NE(timer, -1);
+    usleep(100 * 1000);
+    if (timer != -1) {
+        (void)ffrt_loop_timer_stop(loop, timer);
+    }
+    ffrt_loop_stop(loop);
+    pthread_join(thread, nullptr);
+    EXPECT_EQ(ffrt_loop_destroy(loop), 0);
+    ffrt_queue_attr_destroy(&queueAttr);
+    ffrt_queue_destroy(queue);
+    EXPECT_GT(fired.load(), 0);
+}
+
+ /*
+ * 测试用例名称：ffrt_loop_timer_stop_normal_success
+ * 测试用例描述：在运行中的 loop 上启动并停止定时器
+ * 预期结果：停止接口返回 0，停止后不再触发
+ */
+HWTEST_F(LoopTest, ffrt_loop_timer_stop_normal_success, TestSize.Level1)
+{
+    ffrt_queue_attr_t queueAttr;
+    (void)ffrt_queue_attr_init(&queueAttr);
+    ffrt_queue_t queue = ffrt_queue_create(ffrt_queue_concurrent, "loop_timer_stop_queue", &queueAttr);
+    auto loop = ffrt_loop_create(queue);
+    ASSERT_NE(loop, nullptr);
+
+    pthread_t thread;
+    ASSERT_EQ(pthread_create(&thread, nullptr, ThreadFunc, loop), 0);
+
+    std::atomic<int> fired {0};
+    ffrt_timer_t timer = ffrt_loop_timer_start(loop, 50, &fired, LoopTimerCallback, true);
+    ASSERT_NE(timer, -1);
+    EXPECT_EQ(ffrt_loop_timer_stop(loop, timer), 0);
+
+    ffrt_loop_stop(loop);
+    pthread_join(thread, nullptr);
+    EXPECT_EQ(ffrt_loop_destroy(loop), 0);
+    ffrt_queue_attr_destroy(&queueAttr);
+    ffrt_queue_destroy(queue);
 }

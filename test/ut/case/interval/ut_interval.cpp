@@ -14,10 +14,10 @@
  */
 
 #include <gtest/gtest.h>
+#include "util/ffrt_facade.h"
 
 #include <thread>
 #include <climits>
-
 
 #define private public
 #define protect public
@@ -53,6 +53,13 @@ protected:
     }
 };
 
+/*
+ * 测试用例名称：deadline_test
+ * 测试用例描述：Deadline 时间单位换算与剩余时间计算
+ * 预置条件：无
+ * 操作步骤：构造 Deadline(0) 后更新到 1000us 与 1000000ns，休眠后读取剩余时间
+ * 预期结果：各单位换算正确，休眠 1001ms 后剩余 1ns
+ */
 HWTEST_F(IntervalTest, deadline_test, TestSize.Level0)
 {
     Deadline dl(0);
@@ -73,6 +80,13 @@ HWTEST_F(IntervalTest, deadline_test, TestSize.Level0)
     EXPECT_EQ(dl.LeftNs(), 1);
 }
 
+/*
+ * 测试用例名称：simple_load_predictor_test
+ * 测试用例描述：SimpleLoadPredictor 负载预测
+ * 预置条件：无
+ * 操作步骤：按预设表逐项 UpdateLoad 并比对 GetPredictLoad，最后 Clear
+ * 预期结果：预测值与预期表一致，Clear 后为 0
+ */
 HWTEST_F(IntervalTest, simple_load_predictor_test, TestSize.Level0)
 {
     std::initializer_list<std::pair<int, int>> table = {
@@ -103,6 +117,13 @@ HWTEST_F(IntervalTest, simple_load_predictor_test, TestSize.Level0)
     EXPECT_EQ(lp.GetPredictLoad(), 0);
 }
 
+/*
+ * 测试用例名称：interval_basic_test
+ * 测试用例描述：DefaultInterval 基本流程
+ * 预置条件：无
+ * 操作步骤：Begin、End 后再次 Begin，Update(50)、CheckPoint 再 End
+ * 预期结果：Begin 返回 0，流程不崩溃
+ */
 HWTEST_F(IntervalTest, interval_basic_test, TestSize.Level0)
 {
     DefaultInterval interval = DefaultInterval(100, QoS(static_cast<int>(qos_deadline_request)));
@@ -119,6 +140,13 @@ HWTEST_F(IntervalTest, interval_basic_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：interval_join_test
+ * 测试用例描述：DefaultInterval 的 Join/Leave
+ * 预置条件：无
+ * 操作步骤：Begin 后 Join、Leave 再 End
+ * 预期结果：Begin 返回 0，流程正常结束
+ */
 HWTEST_F(IntervalTest, interval_join_test, TestSize.Level0)
 {
     DefaultInterval interval = DefaultInterval(100, QoS(static_cast<int>(qos_deadline_request)));
@@ -131,9 +159,16 @@ HWTEST_F(IntervalTest, interval_join_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：interval_begin_exception_test
+ * 测试用例描述：DefaultInterval 重复 Begin
+ * 预置条件：无
+ * 操作步骤：未 End 时再次 Begin，End 后再次 Begin
+ * 预期结果：重复 Begin 返回 -1，End 后 Begin 返回 0
+ */
 HWTEST_F(IntervalTest, interval_begin_exception_test, TestSize.Level0)
 {
-    // case interval begin while last interval not end
+    // 上一次 interval 未结束时再次 begin
     DefaultInterval interval = DefaultInterval(100, QoS(static_cast<int>(qos_deadline_request)));
     int ret = interval.Begin();
     EXPECT_EQ(ret, 0);
@@ -145,9 +180,16 @@ HWTEST_F(IntervalTest, interval_begin_exception_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：interval_end_exception_test
+ * 测试用例描述：DefaultInterval 未 Begin 时调用其它接口
+ * 预置条件：无
+ * 操作步骤：Begin 前调用 Update/CheckPoint/End，再 Begin
+ * 预期结果：后续 Begin 返回 0
+ */
 HWTEST_F(IntervalTest, interval_end_exception_test, TestSize.Level0)
 {
-    // case interval function called before begin
+    // 未 begin 时调用 interval 的其它接口
     DefaultInterval interval = DefaultInterval(100, QoS(static_cast<int>(qos_deadline_request)));
 
     interval.Update(50);
@@ -159,6 +201,13 @@ HWTEST_F(IntervalTest, interval_end_exception_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：fInterval_basic_test
+ * 测试用例描述：FrameInterval 基本流程
+ * 预置条件：无
+ * 操作步骤：Begin、End 后再次 Begin，Update(50)、CheckPoint 再 End
+ * 预期结果：Begin 返回 0，流程不崩溃
+ */
 HWTEST_F(IntervalTest, fInterval_basic_test, TestSize.Level0)
 {
     FrameInterval interval = FrameInterval(100, QoS(static_cast<int>(qos_user_interactive)));
@@ -175,6 +224,13 @@ HWTEST_F(IntervalTest, fInterval_basic_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：fInterval_join_test
+ * 测试用例描述：FrameInterval 的 Join/Leave
+ * 预置条件：无
+ * 操作步骤：Begin 后 Join、Leave 再 End
+ * 预期结果：Begin 返回 0，流程正常结束
+ */
 HWTEST_F(IntervalTest, fInterval_join_test, TestSize.Level0)
 {
     FrameInterval interval = FrameInterval(100, QoS(static_cast<int>(qos_user_interactive)));
@@ -187,9 +243,16 @@ HWTEST_F(IntervalTest, fInterval_join_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：fInterval_repeat_begin_exception_test
+ * 测试用例描述：FrameInterval 重复 Begin
+ * 预置条件：无
+ * 操作步骤：未 End 时再次 Begin，End 后再次 Begin
+ * 预期结果：重复 Begin 返回 -1，End 后 Begin 返回 0
+ */
 HWTEST_F(IntervalTest, fInterval_repeat_begin_exception_test, TestSize.Level0)
 {
-    // case interval begin while last interval not end
+    // 上一次 interval 未结束时再次 begin
     FrameInterval interval = FrameInterval(100, QoS(static_cast<int>(qos_user_interactive)));
     int ret = interval.Begin();
     EXPECT_EQ(ret, 0);
@@ -201,9 +264,16 @@ HWTEST_F(IntervalTest, fInterval_repeat_begin_exception_test, TestSize.Level0)
     interval.End();
 }
 
+/*
+ * 测试用例名称：fInterval_function_before_begin_exception_test
+ * 测试用例描述：FrameInterval 未 Begin 时调用其它接口
+ * 预置条件：无
+ * 操作步骤：Begin 前调用 Update/CheckPoint/End，再 Begin
+ * 预期结果：后续 Begin 返回 0
+ */
 HWTEST_F(IntervalTest, fInterval_function_before_begin_exception_test, TestSize.Level0)
 {
-    // case interval function called before begin
+    // 未 begin 时调用 interval 的其它接口
     FrameInterval interval = FrameInterval(100, QoS(static_cast<int>(qos_user_interactive)));
 
     interval.Update(50);
@@ -215,6 +285,13 @@ HWTEST_F(IntervalTest, fInterval_function_before_begin_exception_test, TestSize.
     interval.End();
 }
 
+/*
+ * 测试用例名称：loadPredict_basic_test
+ * 测试用例描述：IntervalLoadPredictor 总负载统计
+ * 预置条件：无
+ * 操作步骤：连续更新总负载 100/200/300 后读取
+ * 预期结果：总负载为历史最大值 300
+ */
 HWTEST_F(IntervalTest, loadPredict_basic_test, TestSize.Level0)
 {
     IntervalLoadPredictor lp;
@@ -224,10 +301,17 @@ HWTEST_F(IntervalTest, loadPredict_basic_test, TestSize.Level0)
     lp.UpdateTotalLoad(300);
 
     uint64_t load = lp.GetTotalLoad();
-    // max among average and recent 2 load
+    // 取平均值与最近两次负载中的最大值
     EXPECT_EQ(load, 300);
 }
 
+/*
+ * 测试用例名称：update_task_test
+ * 测试用例描述：FrameInterval 任务切换状态更新
+ * 预置条件：无
+ * 操作步骤：Begin 后按 BEGIN/END 等状态更新 TaskSwitchState
+ * 预期结果：接口调用不崩溃且状态更新成功
+ */
 HWTEST_F(IntervalTest, update_task_test, TestSize.Level0)
 {
     FrameInterval interval = FrameInterval(100, QoS(static_cast<int>(qos_user_interactive)));

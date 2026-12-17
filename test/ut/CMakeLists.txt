@@ -25,16 +25,10 @@ add_definitions("-DQOS_WORKER_FRAME_RTG")
 
 include_directories(${PROJECT_SOURCE_DIR}/test/stub/)
 
-#mockcpp
-set(MOCKCPP_SRC ${ROOT_PATH}/test/open_source/mockcpp-2.6)
-add_subdirectory("${MOCKCPP_SRC}" mockcpp)
-include_directories(${MOCKCPP_SRC}/include)
-include_directories(${MOCKCPP_SRC}/3rdparty)
-
 get_property(FFRT_SRC_LIST GLOBAL PROPERTY FFRT_SRC_LIST)
 add_executable(${TARGET_NAME} ${FFRT_SRC_LIST} ${TEST_FUNC_DIR_LIST} ${UT_DIR_LIST} main.cpp)
 
 target_link_libraries(${TARGET_NAME} -ldl)
 target_link_libraries(${TARGET_NAME} securec)
 target_link_libraries(${TARGET_NAME} -lpthread)
-target_link_libraries(${TARGET_NAME} gtest gmock mockcpp)
+target_link_libraries(${TARGET_NAME} gtest gmock)

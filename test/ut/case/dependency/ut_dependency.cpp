@@ -276,7 +276,6 @@ HWTEST_F(DependencyTest, executor_task_submit_cancel_uv_tasks, TestSize.Level0)
     EXPECT_GE(uv_sleep + cancelCount, taskCount);
     ffrt_task_attr_destroy(&attr);
 }
-
 namespace {
 std::atomic_int uv_result = 0;
 std::mutex uv_cancel_mtx;
@@ -647,4 +646,20 @@ HWTEST_F(DependencyTest, test_multithread_nested_case, TestSize.Level0)
     for (auto& t : ts) {
         t.join();
     }
+}
+
+/*
+ * 测试用例名称：ffrt_executor_task_cancel_invalid_qos_zero
+ * 测试用例描述：测试ffrt_executor_task_cancel接口传入异常值时的返回值
+ * 预置条件    ：无
+ * 操作步骤    ：调用ffrt_executor_task_cancel接口，传入ffrt_qos_inherit类型的qos
+ * 预期结果    ：返回0
+ */
+HWTEST_F(DependencyTest, ffrt_executor_task_cancel_invalid_qos_zero, TestSize.Level1)
+{
+    ffrt_qos_t qos = ffrt_qos_inherit;
+    ffrt_executor_task_t* task = new ffrt_executor_task_t;
+    int ret = ffrt_executor_task_cancel(task, qos);
+    EXPECT_EQ(ret, 0);
+    delete task;
 }

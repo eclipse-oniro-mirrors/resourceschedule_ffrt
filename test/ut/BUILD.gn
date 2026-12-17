@@ -275,13 +275,15 @@ ffrt_ut_target("ut_deadline") {
   extra_include_dirs = ["common"]
 }
 
-ffrt_ut_target("ut_condition") {
-  sources = [ "case/condition/ut_condition.cpp" ]
-  extra_include_dirs = ["common"]
-}
-
 ffrt_ut_target("ut_core") {
-  sources = [ "case/core/ut_core.cpp" ]
+  sources = [
+    "common/util.cpp",
+    "case/core/ut_task.cpp",
+    "case/core/ut_task_attr.cpp",
+    "case/core/ut_task_handle.cpp",
+    "case/core/ut_task_factory.cpp",
+    "case/core/ut_version_ctx.cpp",
+  ]
   extra_include_dirs = ["common"]
 }
 
@@ -291,7 +293,12 @@ ffrt_ut_target("ut_coroutine") {
 }
 
 ffrt_ut_target("ut_csync") {
-  sources = [ "case/sync/ut_csync.cpp" ]
+  sources = [
+    "case/sync/ut_csync.cpp",
+    "case/sync/ut_condition_variable.cpp",
+    "case/sync/ut_mutex.cpp",
+    "case/sync/ut_thread.cpp",
+  ]
   extra_include_dirs = ["common"]
 }
 
@@ -322,6 +329,7 @@ ffrt_ut_target("ut_interval") {
 
 ffrt_ut_target("ut_queue") {
   sources = [
+    "common/util.cpp",
     "case/queue/ut_queue.cpp",
     "case/queue/ut_queue_concurrent.cpp",
     "case/queue/ut_queue_monitor.cpp",
@@ -356,7 +364,10 @@ ffrt_ut_target("ut_dump") {
 }
 
 ffrt_ut_target("ut_qos_convert") {
-  sources = [ "case/qos/ut_qos_convert.cpp" ]
+  sources = [
+    "case/qos/ut_qos_convert.cpp",
+    "case/qos/ut_cgroup_qos.cpp",
+  ]
   extra_include_dirs = ["common"]
 }
 
@@ -367,7 +378,6 @@ ffrt_ut_target("ut_whitelist") {
 
 ffrt_ut_target("ut_loop") {
   sources = [ "case/loop/ut_loop.cpp" ]
-  extra_cflags_cc = ["-DWITH_NO_MOCKER"]
   extra_include_dirs = ["common"]
 }
 
@@ -381,15 +391,11 @@ ffrt_ut_target("ut_cpu_boost") {
   extra_include_dirs = ["common"]
 }
 
-ffrt_ut_target("ut_ffrt_log") {
-  sources = [ "case/task/ut_ffrt_log.cpp" ]
-  extra_include_dirs = ["common"]
-}
-
 ffrt_ut_target("ut_multi_workgroup") {
-  sources = [ "case/sched/ut_multi_workgroup.cpp" ]
-  extra_cflags_cc = ["-DWITH_NO_MOCKER"]
-  extra_include_dirs = ["common"]
+  sources = [
+    "case/sched/ut_multi_workgroup.cpp",
+    "../stub/getuid_interpose.cpp",
+  ]
 }
 
 group("ffrt_unittest_ffrt") {
@@ -398,7 +404,6 @@ group("ffrt_unittest_ffrt") {
   deps = []
   if (!is_asan) {
     deps += [
-      ":ut_condition",
       ":ut_core",
       ":ut_coroutine",
       ":ut_cpu_boost",
