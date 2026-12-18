@@ -28,7 +28,6 @@ using namespace testing::ext;
 #endif
 using namespace ffrt;
 
-
 class QosConvertTestCase : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -48,6 +47,13 @@ protected:
     }
 };
 
+/*
+ * 测试用例名称：GetDynamicQosTest
+ * 测试用例描述：验证未注册 qos 映射时动态 qos 转换失败
+ * 预置条件：FuncQosMap 未注册
+ * 操作步骤：调用 GetDynamicQos
+ * 预期结果：返回 -1
+ */
 HWTEST_F(QosConvertTestCase, GetDynamicQosTest, TestSize.Level1)
 {
     qos tmpQos = qos_default;
@@ -55,6 +61,13 @@ HWTEST_F(QosConvertTestCase, GetDynamicQosTest, TestSize.Level1)
     EXPECT_EQ(ret, -1);
 }
 
+/*
+ * 测试用例名称：GetStaticQosTest
+ * 测试用例描述：验证未注册 qos 映射时静态 qos 转换失败
+ * 预置条件：FuncQosMap 未注册
+ * 操作步骤：调用 GetStaticQos
+ * 预期结果：返回 -1
+ */
 HWTEST_F(QosConvertTestCase, GetStaticQosTest, TestSize.Level1)
 {
     qos tmpQos = qos_default;
@@ -62,6 +75,13 @@ HWTEST_F(QosConvertTestCase, GetStaticQosTest, TestSize.Level1)
     EXPECT_EQ(ret, -1);
 }
 
+/*
+ * 测试用例名称：IsDelayerWorkerThreadTest
+ * 测试用例描述：验证延时 worker 线程判定接口
+ * 预置条件：无
+ * 操作步骤：在非延时 worker 线程上调用判定接口
+ * 预期结果：返回 false
+ */
 HWTEST_F(QosConvertTestCase, IsDelayerWorkerThreadTest, TestSize.Level0)
 {
     DelayedWorker::ThreadEnvCreate();

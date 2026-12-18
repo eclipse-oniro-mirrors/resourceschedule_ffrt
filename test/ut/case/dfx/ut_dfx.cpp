@@ -28,6 +28,12 @@
 #undef private
 #include "c/queue_ext.h"
 #include "../../common.h"
+#include <sys/stat.h>
+#include <array>
+#include <string>
+#include <unistd.h>
+#include "dfx/bbox/fault_logger_fd_manager.h"
+
 #ifdef FFRT_ENABLE_HITRACE_CHAIN
 #include "dfx/trace/ffrt_trace_chain.h"
 #endif
@@ -58,6 +64,15 @@ protected:
 
     void TearDown() override
     {
+    }
+};
+
+class FfrtLogTest : public testing::Test {
+protected:
+    void TearDown() override
+    {
+        // stub 实现会把日志写到当前目录的临时文件，用例结束前清理
+        remove("testLogToFaultlogger.txt");
     }
 };
 
@@ -662,3 +677,49 @@ Qos TaskType SubmitNum EnueueNum CoSwitchNum   DoneNum FinishNum
     delete[] buf;
 }
 #endif
+
+/*
+ * 测试用例名称：fault_logger_fd_manager_normal_success
+ * 测试用例描述：验证 FaultLoggerFd 的初始化、写入、关闭与普通文件回读
+ * 预置条件：FaultLoggerFd 未初始化
+ * 操作步骤：初始化 fd，写入两条日志，关闭后再初始化并按 fd 类型回读
+ * 预期结果：服务不可用时安全返回 -1；可用时初始化成功、写入不关闭 fd、关闭后 fd 为 -1，
+ *           普通文件 fd 回读内容与写入一致
+ */
+HWTEST_F(FfrtLogTest, fault_logger_fd_manager_normal_success, TestSize.Level0)
+{
+    EXPECT_EQ(FaultLoggerFdManager::GetFaultLoggerFd(), -1);
+    int fd = FaultLoggerFdManager::InitFaultLoggerFd();
+    if (fd <= 0) {
+        // 故障日志服务不可用（如未授权/路径不匹配）时的契约：安全返回 -1 且不残留 fd
+        EXPECT_EQ(fd, -1);
+        EXPECT_EQ(FaultLoggerFdManager::GetFaultLoggerFd(), -1);
+        return;
+    }
+
+    // 写入日志：写失败会 CloseFd，因此 fd 保持不变说明写入成功
+    FaultLoggerFdManager::WriteFaultLogger("test logToFaultlogger arg1[%s],arg2[%d]", "ARG1", 1);
+    FaultLoggerFdManager::WriteFaultLogger("test logToFaultlogger arg1[%s],arg2[%d]", "ARG1", 1);
+    EXPECT_EQ(FaultLoggerFdManager::GetFaultLoggerFd(), fd);
+
+    FaultLoggerFdManager::CloseFd();
+    EXPECT_EQ(FaultLoggerFdManager::GetFaultLoggerFd(), -1);
+
+    // faultloggerd 返回的是不可读的写端 fd，只有普通文件实现才回读校验
+    fd = FaultLoggerFdManager::InitFaultLoggerFd();
+    ASSERT_GT(fd, 0);
+    struct stat st {};
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+        const int bufferLen = 2048;
+        std::array<char, bufferLen> readBuf {};
+        int readSize = read(fd, readBuf.data(), bufferLen);
+        std::string msg = "test logToFaultlogger arg1[ARG1],arg2[1]\ntest logToFaultlogger arg1[ARG1],arg2[1]\n";
+        // faultloggerd 可能为每次请求新建文件，只有确实读到内容时才校验内容
+        if (readSize > 0) {
+            EXPECT_EQ(readSize, static_cast<int>(msg.size()));
+            EXPECT_EQ(std::string(readBuf.data()), msg);
+        }
+    }
+    FaultLoggerFdManager::CloseFd();
+    EXPECT_EQ(FaultLoggerFdManager::GetFaultLoggerFd(), -1);
+}

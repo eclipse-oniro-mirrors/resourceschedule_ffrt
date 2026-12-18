@@ -92,16 +92,20 @@ void destroy_stackless_coroutine(void* co)
 {
 }
 
+/*
+ * 测试用例名称：coroutine_submit_succ
+ * 测试用例描述：验证无栈协程提交后可被反复唤醒并最终完成
+ * 预置条件：构造两个无栈协程数据
+ * 操作步骤：提交两个协程任务，唤醒 poller 后等待执行
+ * 预期结果：两个协程的执行计数均为 4
+ */
 HWTEST_F(CoroutineTest, coroutine_submit_succ, TestSize.Level0)
 {
-    // coroutine_submit_004
     StacklessCoroutine1 co1 = {0};
     StacklessCoroutine1 co2 = {0};
-    ffrt_task_attr_t attr;
-    ffrt_task_attr_init(&attr);
+    task_attr attr;
     ffrt_submit_coroutine((void *)&co1, exec_stackless_coroutine, destroy_stackless_coroutine, NULL, NULL, &attr);
     ffrt_submit_coroutine((void *)&co2, exec_stackless_coroutine, destroy_stackless_coroutine, NULL, NULL, &attr);
-    // ffrt_poller_wakeup_001
     ffrt_poller_wakeup(ffrt_qos_default);
     usleep(100000);
     EXPECT_EQ(co1.count, 4);
@@ -110,15 +114,19 @@ HWTEST_F(CoroutineTest, coroutine_submit_succ, TestSize.Level0)
     ffrt_wake_coroutine(nullptr);
 }
 
+/*
+ * 测试用例名称：coroutine_submit_fail
+ * 测试用例描述：验证非协程上下文取不到当前任务、且非法入参提交协程不崩溃
+ * 预置条件：无
+ * 操作步骤：任务外调用 ffrt_get_current_task，再以空指针调用 ffrt_submit_coroutine
+ * 预期结果：当前任务为空指针，提交接口不崩溃
+ */
 HWTEST_F(CoroutineTest, coroutine_submit_fail, TestSize.Level0)
 {
-    // get_task_001
     EXPECT_EQ(ffrt_get_current_task(), nullptr);
 
-    ffrt_task_attr_t attr;
-    ffrt_task_attr_init(&attr);
+    task_attr attr;
 
-    // coroutine_submit_001
     ffrt_submit_coroutine(nullptr, nullptr, nullptr, NULL, NULL, &attr);
     ffrt_submit_coroutine(nullptr, nullptr, nullptr, NULL, NULL, &attr);
 }
@@ -213,4 +221,17 @@ HWTEST_F(CoroutineTest, AllocNewCoRoutine_coMemFree, TestSize.Level0)
     ffrt_task_attr_destroy(&attr1);
     ffrt_task_attr_destroy(&attr2);
     ffrt_task_attr_destroy(&attr3);
+}
+
+/*
+ * 测试用例名称：ffrt_get_current_coroutine_stack_outside_co_fail
+ * 测试用例描述：非协程上下文获取协程栈失败
+ * 预期结果    ：返回 false
+ */
+HWTEST_F(CoroutineTest, ffrt_get_current_coroutine_stack_outside_co_fail, TestSize.Level1)
+{
+    void* stackAddr = nullptr;
+    size_t size = 0;
+    EXPECT_FALSE(ffrt_get_current_coroutine_stack(&stackAddr, &size));
+    EXPECT_FALSE(ffrt_get_current_coroutine_stack(nullptr, nullptr));
 }

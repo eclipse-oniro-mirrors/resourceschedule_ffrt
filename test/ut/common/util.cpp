@@ -247,3 +247,8 @@ int perf_event_branch_misses(std::function<void()> func, size_t& count)
     return 0;
 }
 #endif
+
+void OnePlusForTest(void* data)
+{
+    *(int*)data += 1;
+}

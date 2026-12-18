@@ -33,6 +33,7 @@
 #define protect public
 #include "tm/scpu_task.h"
 #include "util/ffrt_facade.h"
+#include "c/timer.h"
 #undef private
 #undef protect
 #include "../../common.h"
@@ -786,4 +787,70 @@ HWTEST_F(ffrtIoTest, sync_io_test, TestSize.Level0)
 
     ffrt::wait();
     close(testFd);
+}
+
+namespace {
+constexpr uint64_t TIMER_TIMEOUT_MS = 10;
+
+void TimerCallback(void* data)
+{
+    (void)data;
+}
+
+class FuncQosMapGuard {
+public:
+    explicit FuncQosMapGuard(FuncQosMap map) : saved_(GetFuncQosMap())
+    {
+        SetFuncQosMap(map);
+    }
+
+    ~FuncQosMapGuard()
+    {
+        SetFuncQosMap(saved_);
+    }
+
+    FuncQosMapGuard(const FuncQosMapGuard&) = delete;
+    FuncQosMapGuard& operator=(const FuncQosMapGuard&) = delete;
+
+private:
+    FuncQosMap saved_;
+};
+
+std::atomic<int> g_qosMapCallCount {0};
+
+int InheritQosMap(int qos)
+{
+    (void)qos;
+    g_qosMapCallCount.fetch_add(1);
+    return static_cast<int>(ffrt::qos_inherit);
+}
+} // namespace
+/*
+ * 测试用例名称：ffrt_timer_start_null_func_qos_map_fail
+ * 测试用例描述：FuncQosMap 未注册时启动定时器失败
+ * 预置条件：SetFuncQosMap(nullptr)
+ * 操作步骤：调用 ffrt_timer_start
+ * 预期结果：返回 -1
+ */
+HWTEST_F(ffrtIoTest, ffrt_timer_start_null_func_qos_map_fail, TestSize.Level1)
+{
+    FuncQosMapGuard guard(nullptr);
+    EXPECT_EQ(ffrt_timer_start(static_cast<ffrt_qos_t>(ffrt::qos_default), TIMER_TIMEOUT_MS, nullptr,
+        TimerCallback, false), static_cast<ffrt_timer_t>(-1));
+}
+
+/*
+ * 测试用例名称：ffrt_timer_stop_inherit_qos_uses_current_ctx_qos
+ * 测试用例描述：FuncQosMap 映射为 qos_inherit 时，定时器接口使用当前上下文 qos
+ * 预置条件：SetFuncQosMap 返回 qos_inherit
+ * 操作步骤：调用 ffrt_timer_stop 传入无效句柄
+ * 预期结果：走到 qos_inherit 分支且返回失败
+ */
+HWTEST_F(ffrtIoTest, ffrt_timer_stop_inherit_qos_uses_current_ctx_qos, TestSize.Level1)
+{
+    FuncQosMapGuard guard(InheritQosMap);
+    g_qosMapCallCount.store(0);
+    EXPECT_NE(ffrt_timer_stop(static_cast<ffrt_qos_t>(ffrt::qos_default), -1), 0);
+    // qos_inherit 分支要求 FuncQosMap 被实际调用，计数大于 0 才证明走到了该分支
+    EXPECT_GT(g_qosMapCallCount.load(), 0);
 }

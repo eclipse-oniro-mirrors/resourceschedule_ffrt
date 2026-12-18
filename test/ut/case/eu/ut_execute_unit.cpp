@@ -615,3 +615,27 @@ HWTEST_F(ExecuteUnitTest, worker_escape_stage_two_report, TestSize.Level0)
     EXPECT_EQ(completedCount, totalTaskNum);
     ffrt::disable_worker_escape();
 }
+
+/*
+ * 测试用例名称：ffrt_set_worker_stack_size_invalid_qos_fail
+ * 测试用例描述：验证非法 qos 与非法栈大小时设置失败
+ * 预置条件：无
+ * 操作步骤：分别传入越界 qos、小于最小栈大小的值调用 ffrt_set_worker_stack_size
+ * 预期结果：均返回 ffrt_error_inval
+ */
+HWTEST_F(ExecuteUnitTest, ffrt_set_worker_stack_size_invalid_qos_fail, TestSize.Level0)
+{
+    ffrt_error_t ret;
+    int qosMin = ffrt_qos_background;
+    int qosMax = ffrt::QoS::Max();
+    int stackSizeMin = PTHREAD_STACK_MIN;
+    // 设置异常Qos
+    ret = ffrt::set_worker_stack_size(qosMin - 1, stackSizeMin);
+    EXPECT_EQ(ret, ffrt_error_inval);
+    ret = ffrt::set_worker_stack_size(qosMax, stackSizeMin);
+    EXPECT_EQ(ret, ffrt_error_inval);
+
+    // 设置异常stacksize
+    ret = ffrt::set_worker_stack_size(qosMin, stackSizeMin - 1);
+    EXPECT_EQ(ret, ffrt_error_inval);
+}
