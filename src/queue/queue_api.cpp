@@ -20,6 +20,7 @@
 #include "tm/queue_task.h"
 #include "queue/queue_attr_private.h"
 #include "queue/queue_handler.h"
+#include "util/capability.h"
 #include "util/common_const.h"
 #include "util/ffrt_facade.h"
 
@@ -221,7 +222,7 @@ void ffrt_queue_destroy(ffrt_queue_t queue)
     FFRT_COND_DO_ERR((queue == nullptr), return, "input invalid, queue is nullptr");
     QueueHandler* handler = static_cast<QueueHandler*>(queue);
     bool isAdapterQueue = (handler->GetType() == ffrt_queue_eventhandler_adapter);
-    if (isAdapterQueue && IsCalledOnMainThread()) {
+    if (isAdapterQueue && IsCalledOnMainThread() && !ffrt::GetExitFlag()) {
         FFRT_LOGI("async destroy queue [queueId=%u] on main thread", handler->GetQueueId());
         ffrt_event_handler_adapter_queue_destroy(queue);
     } else {
